@@ -5,6 +5,7 @@
   py -m byeboo discover --trade roofer --city "Charlotte, NC" [--city ...] [--max 60]
                                             find candidates with Google Places, keep Hibu matches, full scan
   py -m byeboo write output/scan-XXXX.json  append a reviewed scan file to the Google Sheet
+  py -m byeboo ui                           open the Bye Boo interface in your browser
 Add --no-ads to skip the Ads Transparency check.
 """
 import argparse
@@ -156,11 +157,15 @@ def main(argv=None):
     d.add_argument("--city", action="append", required=True, help='e.g. "Charlotte, NC" (repeatable)')
     d.add_argument("--max", type=int, default=60, help="max candidates per city")
     d.add_argument("--no-ads", action="store_true")
+    u = sp.add_parser("ui")
+    u.add_argument("--port", type=int, default=8765)
+    u.add_argument("--no-browser", action="store_true")
     w = sp.add_parser("write")
     w.add_argument("file")
     w.add_argument("--include-non-hibu", action="store_true")
     args = ap.parse_args(argv)
-    return {"test": cmd_test, "scan": cmd_scan, "discover": cmd_discover, "write": cmd_write}[args.cmd](args) or 0
+    return {"test": cmd_test, "scan": cmd_scan, "discover": cmd_discover, "write": cmd_write,
+            "ui": lambda a: __import__("byeboo.server", fromlist=["run"]).run(a.port, not a.no_browser)}[args.cmd](args) or 0
 
 
 if __name__ == "__main__":

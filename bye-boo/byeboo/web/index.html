@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bye Boo — Hibu lead discovery</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>😘</text></svg>">
+<link rel="preload" as="image" href="media/poster.jpg">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<!-- Hero intro: plays when the app is first opened -->
+<div id="intro" class="intro" aria-label="Bye Boo intro">
+  <video id="introVideo" src="media/hero.mp4" poster="media/poster.jpg" muted playsinline preload="auto"></video>
+  <div class="intro-shade"></div>
+  <button id="introEnter" class="intro-enter" hidden>Enter Bye Boo</button>
+  <div class="intro-bar">
+    <div class="intro-progress"><span id="introProgress"></span></div>
+    <button id="introSkip" class="intro-skip">Skip intro <svg viewBox="0 0 24 24"><path d="M5 5l9 7-9 7zM17 5h2v14h-2z"/></svg></button>
+  </div>
+</div>
+
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">Bye Boo <span class="kiss">😘</span></div>
+    <div class="nav-label">Workspace</div>
+    <nav class="nav">
+      <a href="#leads" data-page="leads"><i data-icon="table"></i>Leads<b class="count" data-count="leads">0</b></a>
+      <a href="#hot" data-page="hot"><i data-icon="flame"></i>Hot Leads<b class="count" data-count="hot">0</b></a>
+      <a href="#ads" data-page="ads"><i data-icon="megaphone"></i>Ads Running<b class="count" data-count="ads">0</b></a>
+      <a href="#review" data-page="review"><i data-icon="check"></i>Scan Review<b class="count" data-count="review">0</b></a>
+      <hr>
+      <a href="#scan" data-page="scan"><i data-icon="scan"></i>Run Scan</a>
+      <a href="#settings" data-page="settings"><i data-icon="sliders"></i>Settings</a>
+    </nav>
+    <div class="side-foot">
+      <select id="workspace" aria-label="Workspace">
+        <option value="live">My workspace</option>
+        <option value="sample">Sample workspace</option>
+      </select>
+      <div class="user"><span class="avatar-round">SF</span><div><b>Spencer</b><small id="wsLabel">Personal workspace</small></div></div>
+      <button class="replay" id="replayIntro">▶ Replay intro</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn" id="toggleSide" title="Toggle sidebar"><i data-icon="panel"></i></button>
+      <span class="crumb">Workspace</span><i data-icon="chev" class="crumb-sep"></i><b id="crumbPage">Leads</b>
+      <span class="grow"></span>
+      <span class="pill" id="dataBadge">Sample data</span>
+      <span class="date" id="today"></span>
+    </header>
+    <div class="content" id="content"></div>
+  </main>
+</div>
+
+<aside class="drawer" id="drawer" aria-hidden="true"><div class="drawer-inner" id="drawerInner"></div></aside>
+<div class="scrim" id="scrim"></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="importFile" accept=".json,.csv" hidden>
+
+<script src="sample.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

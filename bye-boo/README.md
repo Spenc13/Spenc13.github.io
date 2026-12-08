@@ -24,6 +24,21 @@ Fill in `.env` (it is git-ignored, never commit it):
 | `GOOGLE_SERVICE_ACCOUNT_FILE` | full path to the service-account JSON (keep it outside the repo) |
 | `GOOGLE_SHEET_ID` | the ID in the sheet URL; share the sheet with the service account's email as Editor |
 
+## The interface
+
+```
+py -m byeboo ui
+```
+
+Opens Bye Boo in your browser at http://127.0.0.1:8765 (this computer only). The hero video plays
+when the app first opens (Skip intro, or Esc). Tabs: **Leads**, **Hot Leads**, **Ads Running**,
+**Scan Review** (approve or discard results before they reach your leads and Google Sheet),
+**Run Scan** (trades + cities through Google Places, or a list of domains, with a live progress log)
+and **Settings** (limits and connection checks). The first 5 columns stay frozen; click a row for
+the detail drawer; call status and notes save to `data/store.json` (git-ignored).
+"Sample workspace" shows fictional data, and is all you get when the page is opened without the
+server running.
+
 ## Commands
 
 ```
