@@ -1,0 +1,9 @@
+# secrets and local data: never commit
+.env
+*.json
+!byeboo/*.json
+output/
+logs/
+__pycache__/
+*.pyc
+.venv/

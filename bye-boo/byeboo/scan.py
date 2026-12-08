@@ -1,0 +1,131 @@
+"""Scan one domain into one lead row."""
+import re
+from datetime import date
+
+from . import config, extract, fetch, fingerprint, log, pricing, reviews, traffic, wayback
+
+LOG = log.get("scan")
+
+
+def _sitemap_pages(base):
+    xml = fetch.get_text(base.rstrip("/") + "/sitemap.xml")
+    if "<loc>" not in xml:
+        return None
+    locs = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", xml)
+    if "<sitemapindex" in xml:
+        total = 0
+        for child in locs[:5]:
+            total += len(re.findall(r"<loc>", fetch.get_text(child)))
+        return total
+    return len(locs)
+
+
+def _months_between(d, today):
+    return (today.year - d.year) * 12 + (today.month - d.month) - (today.day < d.day)
+
+
+def scan_domain(domain, hint=None, ads_checker=None, deep=True, today=None):
+    """hint: optional dict from discovery (name, city, state, trade, phone).
+    deep=False runs fingerprint only (used for the rule tests)."""
+    today = today or date.today()
+    hint = hint or {}
+    domain = fetch.normalize_domain(domain)
+    row = {"domain": domain, "scan_date": today.isoformat()}
+
+    home = fetch.fetch_home(domain)
+    if not home.html:
+        row.update(error=f"site did not load (HTTP {home.status})", hibu_confidence="none", hibu_match="no")
+        return row
+    landed = fetch.normalize_domain(home.final_url)
+    if landed != domain:
+        row["redirect_note"] = f"redirects to {landed}"
+        if any(x in landed for x in ("hugedomains", "godaddy", "sedo", "dan.com", "afternic")):
+            row.update(error=f"parked domain (redirects to {landed})", hibu_confidence="none", hibu_match="no")
+            return row
+    hs = extract.soup(home.html)
+    htext = extract.visible_text(hs)
+    sub = fetch.find_subpages(home.final_url, extract.links(hs))
+    pages = [("home", home.html, htext)]
+    texts = [("home", htext)]
+    for kind in ("reviews", "about", "contact", "faq"):
+        if kind in sub and (deep or kind == "reviews"):
+            p = fetch.get(sub[kind])
+            if p.html:
+                t = extract.visible_text(extract.soup(p.html))
+                pages.append((kind, p.html, t))
+                texts.append((kind, t))
+
+    fp = fingerprint.detect(pages)
+    row.update(
+        hibu_match="yes" if fp["is_match"] else "no",
+        hibu_confidence=fp["confidence"],
+        hibu_signals=fp["summary"],
+        hibu_strong_count=fp["strong_count"],
+        final_url=home.final_url,
+    )
+    if not deep:
+        return row
+
+    phones = extract.phones_in_order(hs)
+    owner, owner_src = extract.owner_name([t for t in texts if t[0] in ("about", "contact")] + [("footer/home", htext[-3000:])])
+    city, state = extract.city_state(hs, htext)
+    sitemap_pages = _sitemap_pages(home.final_url)
+    has_robots = fetch.head_ok(home.final_url.rstrip("/") + "/robots.txt")
+    seo = extract.seo_notes(hs, home.html, home.final_url, sitemap_pages, has_robots)
+    cy = extract.copyright_year(htext)
+    name = hint.get("name") or extract.business_name(hs, domain)
+    row.update(
+        business_name=name,
+        trade=hint.get("trade") or extract.trade(hs, htext),
+        city=hint.get("city") or city,
+        state=hint.get("state") or state,
+        owner_name=owner,
+        owner_source=owner_src,
+        phones=[extract.fmt_phone(p) for p in phones],
+        sitemap_pages=sitemap_pages,
+        seo_notes="; ".join(seo),
+        copyright_year=cy or "",
+        gatekeeper=extract.gatekeeper_notes(" ".join(t for _, t in texts), owner, sitemap_pages),
+    )
+
+    # Hibu start date (Wayback), plus hints
+    months = None
+    if fp["is_match"]:
+        wb = wayback.hibu_since(domain)
+        hints = []
+        fd = extract.image_filename_dates(" ".join(h for _, h, _ in pages))
+        if fd:
+            hints.append(f"oldest dated image filename {fd[0]}")
+        if cy:
+            hints.append(f"copyright {cy}")
+        if wb["first_hibu"]:
+            months = _months_between(wb["first_hibu"], today)
+            row["hibu_since"] = wb["first_hibu"].isoformat()
+            row["hibu_tenure_le_18mo"] = "yes" if months <= config.HIBU_TENURE_MAX_MONTHS else "no"
+        else:
+            row["hibu_since"] = ""
+            row["hibu_tenure_le_18mo"] = "unknown"
+        row["site_age_notes"] = "; ".join([wb["note"]] + hints)
+        row["months_on_hibu"] = months if months is not None else ""
+
+    # Yellow Book ads
+    ad = {"status": "skipped", "yb_present": "", "yb_ad_count": "", "last_shown": "", "first_shown": "", "note": "not checked"}
+    if ads_checker is not None:
+        ad = ads_checker.check(domain)
+    row.update(
+        yb_ads=ad.get("yb_present", ""), yb_ad_count=ad.get("yb_ad_count", ""),
+        yb_last_shown=ad.get("last_shown", ""), yb_first_shown=ad.get("first_shown", ""),
+        ads_check_status=ad["status"] + (f" ({ad['note']})" if ad.get("note") else ""),
+    )
+
+    if ad.get("first_shown") and "site_age_notes" in row:
+        row["site_age_notes"] += f"; first Yellow Book ad shown {ad['first_shown']} (hint only, not the site date)"
+    row.update(traffic.estimate(domain, sitemap_pages, seo, cy, today.year))
+    row.update(reviews.review_count(row["business_name"], row["city"], row["state"], domain, row["phones"]))
+    if row.get("places_address") and not row["city"]:
+        m = re.search(r",\s*([^,]+),\s*([A-Z]{2})\s+\d{5}", row["places_address"])
+        if m:
+            row["city"], row["state"] = m.group(1), m.group(2)
+    row.update(pricing.assign(fp["is_match"], fp["strong_count"], ad["status"], ad.get("yb_present"),
+                              sitemap_pages, months))
+    return row
