@@ -51,6 +51,7 @@ def state():
         "settings": store.current_settings(),
         "connections": connections(),
         "scan": SCAN.snapshot(),
+        "call_sync": CALLS.status,
         "today": f"{datetime.now():%b} {datetime.now().day}, {datetime.now().year}",
     }
 
@@ -89,6 +90,39 @@ def connections(check=False):
             except BaseException as e:  # noqa: BLE001  (SystemExit included)
                 out["sheet"]["status"] = f"Error: {str(e)[:60]}"
     return out
+
+
+# ---------------- Google Sheet call-tracking sync ----------------
+class CallSync:
+    """Pushes call statuses/notes to the sheet's Call Tracking tab, a few seconds after the
+    last edit (so typing a note doesn't send a write per keystroke)."""
+    def __init__(self):
+        self.timer = None
+        self.lock = threading.Lock()
+        self.status = ""
+
+    def schedule(self, delay=3.0):
+        if not connections()["sheet"]["configured"]:
+            self.status = "Google Sheet not connected; call tracking saved on this computer only."
+            return
+        with self.lock:
+            if self.timer:
+                self.timer.cancel()
+            self.timer = threading.Timer(delay, self._run)
+            self.timer.daemon = True
+            self.timer.start()
+
+    def _run(self):
+        try:
+            data = store.load()
+            n = sheet.sync_calls(list(data["leads"].values()), data["calls"])
+            self.status = f"Call Tracking tab synced at {datetime.now():%H:%M} ({n})."
+        except BaseException as e:  # noqa: BLE001
+            self.status = f"Call Tracking sync failed: {e}"
+            LOG.error("call sync failed: %s", e)
+
+
+CALLS = CallSync()
 
 
 # ---------------- background scan ----------------
@@ -218,6 +252,7 @@ class Handler(BaseHTTPRequestHandler):
                 if rows and connections()["sheet"]["configured"]:
                     try:
                         msg += f" Google Sheet: {sheet.write([r for r in rows if r.get('hibu_match') == 'yes'])}."
+                        CALLS.schedule(0.5)
                     except BaseException as e:  # noqa: BLE001
                         msg += f" Google Sheet write failed: {e}"
                 else:
@@ -227,7 +262,9 @@ class Handler(BaseHTTPRequestHandler):
                 store.discard(b.get("ids", []))
                 return self._json({"message": f"Discarded {len(b.get('ids', []))}."})
             if path == "/api/call":
-                return self._json(store.set_call(b["id"], b.get("status"), b.get("notes")))
+                c = store.set_call(b["id"], b.get("status"), b.get("notes"))
+                CALLS.schedule()
+                return self._json(c)
             if path == "/api/settings":
                 data = store.load()
                 for k, cast in store.SETTING_KEYS.items():

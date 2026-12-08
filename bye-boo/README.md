@@ -4,7 +4,12 @@ Finds home-service businesses (roofers, plumbers, HVAC, tree services, electrici
 whose websites are built or hosted by Hibu, checks Yellow Book USA ads, traffic and Google
 reviews, and writes each lead to one Google Sheet for a daily call list.
 
-## Setup (Windows)
+## Quick start (Windows)
+
+Double-click **`start-byeboo.bat`** in the `bye-boo` folder. The first run installs everything and
+opens `.env` in Notepad for your keys; run it again and Bye Boo opens at http://127.0.0.1:8765.
+
+## Setup (Windows, by hand)
 
 ```
 cd bye-boo
@@ -35,7 +40,9 @@ when the app first opens (Skip intro, or Esc). Tabs: **Leads**, **Hot Leads**, *
 **Scan Review** (approve or discard results before they reach your leads and Google Sheet),
 **Run Scan** (trades + cities through Google Places, or a list of domains, with a live progress log)
 and **Settings** (limits and connection checks). The first 5 columns stay frozen; click a row for
-the detail drawer; call status and notes save to `data/store.json` (git-ignored).
+the detail drawer; call status and notes save to `data/store.json` (git-ignored) and, when the
+sheet is connected, to its **Call Tracking** tab a few seconds after each change. The app is the
+source of truth for that tab: change call status and notes in the app, not in the sheet.
 "Sample workspace" shows fictional data, and is all you get when the page is opened without the
 server running.
 
@@ -76,5 +83,6 @@ Add `--no-ads` to skip the Ads Transparency check.
   "Jane Smith, Owner"). Blank otherwise.
 - **Price band** (`byeboo/pricing.py`): the confirmed rules, applied as written, rule shown in notes.
 - **Sheet**: master `Leads` tab (append), `Hot Leads` (Hibu high/medium + low traffic),
-  `Ads Running` (Yellow Book ads). Dedupe by domain and phone; two businesses sharing a domain or
+  `Ads Running` (Yellow Book ads), `Call Tracking` (business, domain, city, phone to call,
+  call status, notes, last updated; callbacks first). Dedupe by domain and phone; two businesses sharing a domain or
   phone are merged into one orange row with a merge note.

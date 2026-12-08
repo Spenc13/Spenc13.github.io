@@ -6,13 +6,16 @@
 - Two different businesses sharing a domain or phone number -> merged into one row,
   which is colored orange so it is visibly a duplicate.
 - Hot Leads and Ads Running are rebuilt from the master tab after each write.
+- Call Tracking holds each lead's call status and notes. The app is the source of truth:
+  the tab is rewritten from the app whenever a status or note changes.
 """
 import re
 
 from . import config, log
 
 LOG = log.get("sheet")
-MASTER, HOT, ADS = "Leads", "Hot Leads", "Ads Running"
+MASTER, HOT, ADS, CALLS = "Leads", "Hot Leads", "Ads Running", "Call Tracking"
+CALL_HEAD = ["Business name", "Domain", "City/State", "Phone to call", "Call status", "Notes", "Last updated"]
 DUP_COLOR = {"red": 1.0, "green": 0.85, "blue": 0.6}
 WHITE = {"red": 1.0, "green": 1.0, "blue": 1.0}
 
@@ -119,7 +122,7 @@ def _open():
         raise SystemExit("Set GOOGLE_SERVICE_ACCOUNT_FILE and GOOGLE_SHEET_ID in .env")
     sh = gspread.service_account(filename=config.SERVICE_ACCOUNT_FILE).open_by_key(config.SHEET_ID)
     tabs = {}
-    for name in (MASTER, HOT, ADS):
+    for name in (MASTER, HOT, ADS, CALLS):
         try:
             tabs[name] = sh.worksheet(name)
         except gspread.WorksheetNotFound:
@@ -187,3 +190,38 @@ def _rebuild(ws, rows, keep):
     ws.update(range_name="A1", values=[HEAD] + sel)
     ws.freeze(rows=1)
     _color(ws, sel)
+
+
+CALL_COLORS = {"Callback": {"red": 1.0, "green": 0.95, "blue": 0.82}, "Won": {"red": 0.88, "green": 0.96, "blue": 0.89},
+               "Not interested": {"red": 0.93, "green": 0.93, "blue": 0.94}}
+
+
+def call_rows(leads, calls):
+    """leads: lead dicts from the app store; calls: {domain: {status, notes, updated}}."""
+    out = []
+    for r in leads:
+        c = calls.get(r["domain"], {})
+        domains = " / ".join([r["domain"]] + r.get("merged_domains", []))
+        out.append([r.get("business_name", ""), domains,
+                    ", ".join(x for x in (r.get("city"), r.get("state")) if x),
+                    (r.get("phones") or [""])[0], c.get("status", "Not called"), c.get("notes", ""),
+                    c.get("updated", "")])
+    order = {"Callback": 0, "Not called": 1, "No answer": 2, "Won": 3, "Not interested": 4}
+    out.sort(key=lambda row: (order.get(row[4], 9), row[0].lower()))
+    return out
+
+
+def sync_calls(leads, calls):
+    """Rewrite the Call Tracking tab from the app's call statuses and notes."""
+    _, tabs = _open()
+    ws = tabs[CALLS]
+    rows = call_rows(leads, calls)
+    ws.clear()
+    ws.update(range_name="A1", values=[CALL_HEAD] + rows)
+    ws.freeze(rows=1)
+    last = _col(len(CALL_HEAD))
+    fmts = [{"range": f"A1:{last}1", "format": {"textFormat": {"bold": True}}}]
+    for i, row in enumerate(rows):
+        fmts.append({"range": f"A{i + 2}:{last}{i + 2}", "format": {"backgroundColor": CALL_COLORS.get(row[4], WHITE)}})
+    ws.batch_format(fmts)
+    return f"{len(rows)} leads"

@@ -310,7 +310,8 @@
         </section>
         <section class="card panel"><h3>Connections</h3>
           ${Object.values(cn).map((c) => `<div class="conn"><div><b>${esc(c.label)}</b><small>${esc(c.what)}</small></div><span class="status ${cls(c.status)}">${esc(c.status)}</span></div>`).join("")}
-          <p class="muted" style="margin:16px 0">Keys live only in the <b>.env</b> file on this computer (never in the browser). Edit it and restart Bye Boo to change them.</p>
+          ${S.data.call_sync ? `<p class="muted" style="margin:14px 0 0">${esc(S.data.call_sync)}</p>` : ""}
+          <p class="muted" style="margin:16px 0">Call status and notes also go to the sheet's <b>Call Tracking</b> tab. Change them here in the app, not in the sheet: the tab is rewritten from the app. Keys live only in the <b>.env</b> file on this computer (never in the browser). Edit it and restart Bye Boo to change them.</p>
           <button class="btn" data-act="check-conn" ${S.mode === "live" ? "" : "disabled"}>${icon("check")} Check status</button>
         </section>
       </div>`;
@@ -330,7 +331,7 @@
       ${c["Shared phone flags"] ? kv("Shared phone flags", esc(c["Shared phone flags"])) : ""}
       ${isLead ? `<h4>Call tracking</h4><dl class="kv"><dt>Call status</dt><dd><select id="drCall">${CALL_STATES.map((s) => `<option${s === r.call_status ? " selected" : ""}>${s}</option>`).join("")}</select></dd></dl>
         <dl class="kv"><dt>Notes</dt><dd><textarea id="drNotes" placeholder="Add a note…">${esc(r.notes)}</textarea></dd></dl>
-        <small class="muted">${S.mode === "live" ? "Edits save on this computer." : "Edits save in this browser."}</small>` : `<h4>Pending review</h4><p class="muted">Approve this result in Scan Review to add it to your leads.</p>`}
+        <small class="muted">${S.mode === "live" ? "Edits save on this computer and sync to the sheet's Call Tracking tab." : "Edits save in this browser."}</small>` : `<h4>Pending review</h4><p class="muted">Approve this result in Scan Review to add it to your leads.</p>`}
       <h4>Match evidence</h4>
       ${kv("Hibu Signals Matched", esc(c["Hibu signals matched"]))}
       ${kv("Yellow Book USA ads", esc([c["Yellow Book USA ads"], c["YB ad count"] && `${c["YB ad count"]} ads`, c["YB last shown"] && `last shown ${c["YB last shown"]}`].filter(Boolean).join(" · ") || "unknown"))}

@@ -120,5 +120,7 @@ def set_call(domain, status=None, notes=None):
             c["status"] = status
         if notes is not None:
             c["notes"] = notes
+        from datetime import datetime
+        c["updated"] = datetime.now().strftime("%Y-%m-%d %H:%M")
         save(data)
         return c
