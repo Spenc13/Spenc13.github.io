@@ -9,6 +9,10 @@ reviews, and writes each lead to one Google Sheet for a daily call list.
 Double-click **`start-byeboo.bat`** in the `bye-boo` folder. The first run installs everything and
 opens `.env` in Notepad for your keys; run it again and Bye Boo opens at http://127.0.0.1:8765.
 
+**Updates are automatic.** Each start checks GitHub for a newer Bye Boo; when there is one it
+downloads it and replaces the program files, keeping `.env`, `data/`, `output/` and `logs/`.
+With no internet it just starts the version you have. (`run.ps1` does the work.)
+
 ## Setup (Windows, by hand)
 
 ```
