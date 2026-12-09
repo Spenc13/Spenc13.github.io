@@ -4,8 +4,9 @@ import re
 from . import config, fetch, log, reviews
 
 LOG = log.get("discover")
-SKIP_HOSTS = re.compile(r"facebook|yelp|angi|homeadvisor|google|instagram|linkedin|nextdoor|bbb\.org|thumbtack|"
-                        r"houzz|yellowpages|porch|homedepot|lowes|wix\.com|godaddysites|square\.site")
+# whole domain labels only, so a roofer at e.g. porchroofing.com is not skipped
+SKIP_HOSTS = re.compile(r"(^|\.)(facebook|yelp|angi|homeadvisor|google|instagram|linkedin|nextdoor|bbb|thumbtack|"
+                        r"houzz|yellowpages|porch|homedepot|lowes|wixsite|godaddysites|square)\.")
 TRADE_LABEL = {"roof": "Roofing", "plumb": "Plumbing", "hvac": "HVAC", "heating": "HVAC", "air": "HVAC",
                "tree": "Tree Service", "electric": "Electrical"}
 
@@ -52,14 +53,15 @@ def places_candidates(trade, cities, max_per_city=60):
 # Instead of pulling every business in a city and hoping a few are Hibu, search the web for
 # text that only Hibu sites carry, then confirm each result with the fingerprint check.
 SERP_URL = "https://api.dataforseo.com/v3/serp/{engine}/organic/live/regular"
-# "what our satisfied customers are saying" is on every known Hibu site we tested (10 of 10);
-# the "By Hibu Websites" byline is visible on only a few, so it is the second search.
+# The user's search, typed the way they run it in Google: every term in its own quotes.
+# The phrase is on every known Hibu site we tested (10 of 10); the "By Hibu Websites" byline
+# is visible on only a few, so it is the second search.
 DEFAULT_SEARCHES = [
-    '"what our satisfied customers are saying" {trade} {city}',
-    '"By Hibu Websites" {trade} {city}',
+    '"Here\'s what our satisfied customers are saying..." "{trade}" "{city}"',
+    '"By Hibu Websites" "{trade}" "{city}"',
 ]
-SEARCH_TERM = {"roofer": "roofing", "plumber": "plumbing", "hvac contractor": "HVAC",
-               "electrician": "electrical", "tree service": "tree service"}
+SEARCH_TERM = {"roofer": "Roofing", "plumber": "Plumbing", "hvac contractor": "HVAC",
+               "electrician": "Electrical", "tree service": "Tree Service"}
 NOT_A_BUSINESS = re.compile(r"(^|\.)(hibu|hibuwebsites|yext|mapquest|manta|chamberofcommerce|buildzoom|"
                             r"bizapedia|dexknows|superpages|citysearch|merchantcircle|alignable|zoominfo|"
                             r"glassdoor|indeed|reddit|youtube|pinterest|twitter|x|tiktok|wikipedia|"
@@ -72,8 +74,8 @@ def search_term(trade):
 
 
 def build_queries(templates, trades, cities):
-    """Fill {trade}, {city} and {state} into each search. A search without {city}
-    or {state} runs once per trade instead of once per city."""
+    """Fill {trade}, {city} (the city name, e.g. Charlotte) and {state} (e.g. NC) into each
+    search. A search without {city} or {state} runs once per trade instead of once per city."""
     out, seen = [], set()
     for tpl in templates:
         tpl = tpl.strip()
@@ -83,7 +85,7 @@ def build_queries(templates, trades, cities):
         for t in (trades or [""]) if "{trade}" in tpl else [""]:
             for c in (cities or [""]) if per_city else [""]:
                 city, _, state = c.partition(",")
-                q = tpl.format(trade=search_term(t), city=c.strip(), state=state.strip() or city.strip())
+                q = tpl.format(trade=search_term(t), city=city.strip(), state=state.strip())
                 q = " ".join(q.split())
                 if q not in seen:
                     seen.add(q)
@@ -152,9 +154,11 @@ def search_candidates(templates, trades, cities, engines=("google", "bing"), say
     for q, trade, city in queries:
         for eng in list(engines):
             hits, err = None, None
-            for depth in (100, 10):       # retry once with a single results page
+            # Page 1 first, retried once. An exact-phrase search often has under 10 results,
+            # and asking for pages that don't exist made the engine error and take minutes.
+            for _ in range(2):
                 try:
-                    hits, c = serp(q, eng, depth)
+                    hits, c = serp(q, eng, 10)
                     cost += c
                     break
                 except SystemExit:
@@ -165,6 +169,19 @@ def search_candidates(templates, trades, cities, engines=("google", "bing"), say
                     err = e
                 except Exception as e:  # noqa: BLE001  (network trouble)
                     err = e
+            if hits is not None and len(hits) >= 8:      # page 1 was full: ask for up to 5 pages
+                try:
+                    more, c = serp(q, eng, 50)
+                    cost += c
+                    if len(more) > len(hits):
+                        hits = more
+                except SystemExit:
+                    raise
+                except SerpError as e:
+                    if e.code in ACCOUNT_CODES:
+                        raise RuntimeError(ACCOUNT_CODES[e.code]) from e
+                except Exception:  # noqa: BLE001  keep page 1
+                    pass
             ran += 1
             if hits is None:
                 failed += 1
@@ -179,10 +196,15 @@ def search_candidates(templates, trades, cities, engines=("google", "bing"), say
                                            "try again later or check https://app.dataforseo.com/.")
                 continue
             streak[eng], worked[eng] = 0, True
-            new = 0
+            new, dropped, repeat = 0, [], 0
             for url, title in hits:
                 d = fetch.normalize_domain(url) if url else ""
-                if not d or d in seen or SKIP_HOSTS.search(d) or NOT_A_BUSINESS.search(d):
+                if d in seen:
+                    repeat += 1
+                    continue
+                if not d or SKIP_HOSTS.search(d) or NOT_A_BUSINESS.search(d):
+                    if d and d not in dropped:
+                        dropped.append(d)
                     continue
                 seen.add(d)
                 new += 1
@@ -190,5 +212,11 @@ def search_candidates(templates, trades, cities, engines=("google", "bing"), say
                 if trade:
                     hint["trade"] = _trade_label(trade)
                 out.append((d, hint))
-            say(f"  {eng}: {q}  -> {len(hits)} results, {new} new websites")
+            extra = []
+            if repeat:
+                extra.append(f"{repeat} already found")
+            if dropped:
+                extra.append("skipped as directories/not a business: " + ", ".join(dropped))
+            say(f"  {eng}: {q}  -> {len(hits)} results, {new} new websites"
+                + (f" ({'; '.join(extra)})" if extra else ""))
     return out, {"searches": ran, "failed": failed, "cost": round(cost, 4)}

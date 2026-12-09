@@ -267,11 +267,13 @@
 
   /* ---------------- scan page ---------------- */
   const TRADES = [["Roofing", "roofer"], ["Plumbing", "plumber"], ["HVAC", "HVAC contractor"], ["Tree service", "tree service"], ["Electrical", "electrician"]];
-  const DEFAULT_SEARCHES = ['"what our satisfied customers are saying" {trade} {city}', '"By Hibu Websites" {trade} {city}'];
+  const DEFAULT_SEARCHES = ['"Here\'s what our satisfied customers are saying..." "{trade}" "{city}"', '"By Hibu Websites" "{trade}" "{city}"'];
+  const OLD_SEARCHES = ['"what our satisfied customers are saying" {trade} {city}\n"By Hibu Websites" {trade} {city}'];
   const SOURCES = [["search", "Hibu search", "Google & Bing"], ["places", "Every business", "Google Places"]];
   const scanForm = Object.assign({ trades: ["roofer"], cities: "Charlotte, NC", domains: "", other: "", ads: true, per: 60,
     tz: "E", sizes: ["medium", "small"], count: 10, skipScanned: true,
     source: "search", searches: DEFAULT_SEARCHES.join("\n"), engines: ["google", "bing"] }, JSON.parse(localStorage.getItem("byeboo.scanForm") || "{}"));
+  if (OLD_SEARCHES.includes(scanForm.searches)) scanForm.searches = DEFAULT_SEARCHES.join("\n");  // earlier default
   const ZONES = [["any", "Any"], ["E", "Eastern"], ["C", "Central"], ["M", "Mountain"], ["P", "Pacific"]];
   const SIZES = [["large", "Large", "200k+"], ["medium", "Medium", "50k–200k"], ["small", "Small towns", "5k–50k"]];
   const sizeOf = (pop) => (pop >= 200000 ? "large" : pop >= 50000 ? "medium" : "small");
@@ -317,7 +319,7 @@
               : `Pulls every business in each city from Google Places and checks each website. Most won't be Hibu.${live && !places ? " <b>Google Places isn't connected: add your key in .env.</b>" : ""}`}</small></div>
           ${search ? `<div class="field"><label for="searches">Search phrases</label>
             <textarea id="searches" rows="${Math.max(3, scanForm.searches.split("\n").length + 1)}">${esc(scanForm.searches)}</textarea>
-            <small>One search per line, written like a Google search: quotes for an exact phrase, OR, minus to exclude. <b>{trade}</b>, <b>{city}</b> and <b>{state}</b> are filled in for each trade and city you pick. A line without {city} runs once per trade. · <button class="linkbtn" data-act="reset-searches">Reset to default</button></small>
+            <small>One search per line, written like a Google search: quotes for an exact phrase, OR, minus to exclude. <b>{trade}</b> (e.g. Roofing), <b>{city}</b> (e.g. Charlotte) and <b>{state}</b> (e.g. NC) are filled in for each trade and city you pick. A line without {city} runs once per trade. · <button class="linkbtn" data-act="reset-searches">Reset to default</button></small>
             <div class="checks" style="margin-top:8px">${[["google", "Google"], ["bing", "Bing"]].map(([v, t]) => `<label class="${scanForm.engines.includes(v) ? "on" : ""}"><input type="checkbox" class="cb" data-engine="${v}" ${scanForm.engines.includes(v) ? "checked" : ""}> ${t}</label>`).join("")}</div></div>` : ""}
           <div class="field"><span class="lbl">Trades</span><div class="checks">${TRADES.map(([t, q]) => `<label class="${scanForm.trades.includes(q) ? "on" : ""}"><input type="checkbox" class="cb" data-trade="${q}" ${scanForm.trades.includes(q) ? "checked" : ""}> ${t}</label>`).join("")}</div></div>
           <div class="field"><label for="otherTrade">Other trade (optional)</label><input type="text" id="otherTrade" placeholder="e.g. gutter contractor, pest control" value="${esc(scanForm.other)}"></div>
