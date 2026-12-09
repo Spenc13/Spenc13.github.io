@@ -91,21 +91,49 @@ def build_queries(templates, trades, cities):
     return out
 
 
+class SerpError(RuntimeError):
+    def __init__(self, code, message):
+        super().__init__(f"{message} (code {code})")
+        self.code = code
+
+
+# account problems: stop the whole search and say how to fix it
+ACCOUNT_CODES = {401: "DataForSEO refused the login (401). DATAFORSEO_LOGIN must be your DataForSEO email and "
+                      "DATAFORSEO_PASSWORD the API password from https://app.dataforseo.com/api-access.",
+                 40100: "DataForSEO refused the login. DATAFORSEO_LOGIN must be your DataForSEO email and "
+                        "DATAFORSEO_PASSWORD the API password from https://app.dataforseo.com/api-access.",
+                 402: "DataForSEO says payment is required: add balance at https://app.dataforseo.com/.",
+                 40200: "DataForSEO says payment is required: add balance at https://app.dataforseo.com/.",
+                 40210: "DataForSEO balance is too low: add funds at https://app.dataforseo.com/.",
+                 40104: "DataForSEO needs you to verify your account first at https://app.dataforseo.com/.",
+                 40201: "DataForSEO has paused your account; contact support@dataforseo.com.",
+                 40203: "DataForSEO's daily cost limit was reached; raise it at https://app.dataforseo.com/api-settings.",
+                 40207: "DataForSEO blocks this computer's IP; turn off or edit the IP whitelist at "
+                        "https://app.dataforseo.com/api-access."}
+NO_RESULTS = 40102        # the search ran and found nothing: normal for an exact phrase in a small town
+ENGINE_ERROR = 40101      # Google or Bing itself returned an error for this search
+
+
 def serp(query, engine="google", depth=100):
-    """One live search. Returns (result urls with titles, cost in USD)."""
+    """One live search. Returns (result urls with titles, cost in USD). Raises SerpError."""
     import requests
     if not (config.DATAFORSEO_LOGIN and config.DATAFORSEO_PASSWORD):
         raise SystemExit("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set in .env")
-    r = requests.post(SERP_URL.format(engine=engine), timeout=90,
+    r = requests.post(SERP_URL.format(engine=engine), timeout=150,
                       auth=(config.DATAFORSEO_LOGIN, config.DATAFORSEO_PASSWORD),
                       json=[{"keyword": query, "location_code": 2840, "language_code": "en", "depth": depth}])
+    if r.status_code in (401, 402):
+        raise SerpError(r.status_code, f"HTTP {r.status_code}")
     r.raise_for_status()
     body = r.json()
     if body.get("status_code") != 20000:
-        raise RuntimeError(body.get("status_message", "DataForSEO error"))
+        raise SerpError(body.get("status_code"), body.get("status_message", "DataForSEO error"))
     task = (body.get("tasks") or [{}])[0]
-    if task.get("status_code") != 20000:
-        raise RuntimeError(task.get("status_message", "DataForSEO error"))
+    code = task.get("status_code")
+    if code == NO_RESULTS:
+        return [], float(task.get("cost") or 0)
+    if code != 20000:
+        raise SerpError(code, task.get("status_message", "DataForSEO error"))
     items = ((task.get("result") or [{}])[0] or {}).get("items") or []
     hits = [(i.get("url") or "", i.get("title") or "") for i in items if i.get("type") == "organic"]
     return hits, float(task.get("cost") or 0)
@@ -113,24 +141,44 @@ def serp(query, engine="google", depth=100):
 
 def search_candidates(templates, trades, cities, engines=("google", "bing"), say=None):
     """Runs every search on every engine and returns ([(domain, hint)], summary dict).
-    say(msg) gets one progress line per search."""
+    say(msg) gets one progress line per search. A search that fails is skipped; only
+    account problems (login, balance) stop everything."""
     say = say or LOG.info
     queries = build_queries(templates, trades, cities)
-    seen, out, cost, failed = set(), [], 0.0, 0
+    engines = list(engines)
+    seen, out, cost, failed, ran = set(), [], 0.0, 0, 0
+    streak = {e: 0 for e in engines}      # failures in a row per engine
+    worked = {e: False for e in engines}
     for q, trade, city in queries:
-        for eng in engines:
-            try:
-                hits, c = serp(q, eng)
-            except SystemExit:
-                raise
-            except Exception as e:  # noqa: BLE001
+        for eng in list(engines):
+            hits, err = None, None
+            for depth in (100, 10):       # retry once with a single results page
+                try:
+                    hits, c = serp(q, eng, depth)
+                    cost += c
+                    break
+                except SystemExit:
+                    raise
+                except SerpError as e:
+                    if e.code in ACCOUNT_CODES:
+                        raise RuntimeError(ACCOUNT_CODES[e.code]) from e
+                    err = e
+                except Exception as e:  # noqa: BLE001  (network trouble)
+                    err = e
+            ran += 1
+            if hits is None:
                 failed += 1
-                say(f"  {eng}: {q}  -> search failed: {e}")
-                if failed >= 3 and not out:
-                    raise RuntimeError(f"DataForSEO searches keep failing ({e}). Check DATAFORSEO_LOGIN, "
-                                       "DATAFORSEO_PASSWORD and your account balance.") from e
+                streak[eng] += 1
+                say(f"  {eng}: {q}  -> skipped, search failed: {err}")
+                if streak[eng] >= 4 and not worked[eng]:
+                    engines.remove(eng)
+                    say(f"  {eng.title()} keeps failing, so the rest of this scan uses "
+                        f"{' and '.join(x.title() for x in engines) or 'no search engine'}.")
+                    if not engines:
+                        raise RuntimeError(f"Every search failed ({err}). DataForSEO may be having trouble; "
+                                           "try again later or check https://app.dataforseo.com/.")
                 continue
-            cost += c
+            streak[eng], worked[eng] = 0, True
             new = 0
             for url, title in hits:
                 d = fetch.normalize_domain(url) if url else ""
@@ -143,4 +191,4 @@ def search_candidates(templates, trades, cities, engines=("google", "bing"), say
                     hint["trade"] = _trade_label(trade)
                 out.append((d, hint))
             say(f"  {eng}: {q}  -> {len(hits)} results, {new} new websites")
-    return out, {"searches": len(queries) * len(engines), "failed": failed, "cost": round(cost, 4)}
+    return out, {"searches": ran, "failed": failed, "cost": round(cost, 4)}
