@@ -38,7 +38,8 @@ py -m byeboo ui
 Opens Bye Boo in your browser at http://127.0.0.1:8765 (this computer only). The hero video plays
 when the app first opens (Skip intro, or Esc). Tabs: **Leads**, **Hot Leads**, **Ads Running**,
 **Scan Review** (approve or discard results before they reach your leads and Google Sheet),
-**Run Scan** (trades + cities through Google Places, or a list of domains, with a live progress log)
+**Run Scan** (trades + cities through Google Places, with a random-city picker by time zone and
+city size; or specific websites you already know; live progress log)
 and **Settings** (limits and connection checks). The first 5 columns stay frozen; click a row for
 the detail drawer; call status and notes save to `data/store.json` (git-ignored) and, when the
 sheet is connected, to its **Call Tracking** tab a few seconds after each change. The app is the

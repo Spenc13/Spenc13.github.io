@@ -267,18 +267,62 @@
 
   /* ---------------- scan page ---------------- */
   const TRADES = [["Roofing", "roofer"], ["Plumbing", "plumber"], ["HVAC", "HVAC contractor"], ["Tree service", "tree service"], ["Electrical", "electrician"]];
-  const scanForm = JSON.parse(localStorage.getItem("byeboo.scanForm") || '{"trades":["roofer"],"cities":"Charlotte, NC","domains":"","other":"","ads":true,"per":60}');
+  const scanForm = Object.assign({ trades: ["roofer"], cities: "Charlotte, NC", domains: "", other: "", ads: true, per: 60,
+    tz: "E", sizes: ["medium", "small"], count: 10, skipScanned: true }, JSON.parse(localStorage.getItem("byeboo.scanForm") || "{}"));
+  const ZONES = [["any", "Any"], ["E", "Eastern"], ["C", "Central"], ["M", "Mountain"], ["P", "Pacific"]];
+  const SIZES = [["large", "Large", "200k+"], ["medium", "Medium", "50k–200k"], ["small", "Small towns", "5k–50k"]];
+  const sizeOf = (pop) => (pop >= 200000 ? "large" : pop >= 50000 ? "medium" : "small");
+  const scannedCities = () => new Set(JSON.parse(localStorage.getItem("byeboo.scannedCities") || "[]"));
+  function rememberCities(list) {
+    const s = scannedCities(); list.forEach((c) => s.add(c));
+    localStorage.setItem("byeboo.scannedCities", JSON.stringify([...s]));
+  }
+  function generateCities() {
+    readScanForm();
+    const all = window.BYEBOO_CITIES || [];
+    if (!scanForm.sizes.length) return toast("Pick at least one city size.");
+    const skip = scanForm.skipScanned ? scannedCities() : new Set();
+    // one shuffled pool per size, then take from each size in turn so a mix of sizes comes out
+    const pools = scanForm.sizes.map((sz) => {
+      const p = all.filter((c) => sizeOf(c[2]) === sz && (scanForm.tz === "any" || c[3] === scanForm.tz) && !skip.has(`${c[0]}, ${c[1]}`));
+      for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+      return p;
+    });
+    const out = [];
+    for (let i = 0; out.length < scanForm.count && pools.some((p) => p.length); i++) {
+      const p = pools[i % pools.length];
+      if (p.length) out.push(p.pop());
+    }
+    if (!out.length) return toast("No cities left for that choice. Reset the scanned-cities list or pick another size or zone.", 6000);
+    scanForm.cities = out.map((c) => `${c[0]}, ${c[1]}`).join("\n");
+    localStorage.setItem("byeboo.scanForm", JSON.stringify(scanForm));
+    render();
+    toast(out.length < scanForm.count ? `Only ${out.length} cities left for that choice.` : `Picked ${out.length} cities.`);
+  }
   function scanPage() {
     const sc = S.data.scan, live = S.mode === "live";
     const places = S.data.connections.places.configured;
-    return `<div class="page-head"><div><h1>Run scan</h1><p>Search by trade and market, or scan a list of domains.</p></div>
+    return `<div class="page-head"><div><h1>Run scan</h1><p>Search by trade and city, or check specific websites.</p></div>
         <button class="btn" data-go="review">${icon("check")} Scan Review</button></div>
       <div class="two-col">
         <section class="card panel"><h3>Scan targets <span class="pill">${live ? "Live scan" : "Sample scan"}</span></h3>
           <div class="field"><span class="lbl">Trades</span><div class="checks">${TRADES.map(([t, q]) => `<label class="${scanForm.trades.includes(q) ? "on" : ""}"><input type="checkbox" class="cb" data-trade="${q}" ${scanForm.trades.includes(q) ? "checked" : ""}> ${t}</label>`).join("")}</div></div>
           <div class="field"><label for="otherTrade">Other trade (optional)</label><input type="text" id="otherTrade" placeholder="e.g. gutter contractor, pest control" value="${esc(scanForm.other)}"></div>
-          <div class="field"><label for="cities">Cities</label><textarea id="cities" placeholder="Charlotte, NC">${esc(scanForm.cities)}</textarea><small>Enter one city and state per line. Uses Google Places${live && !places ? " (not connected: add your key in .env)" : ""}.</small></div>
-          <div class="field"><label for="domains">Scan these domains</label><textarea id="domains" placeholder="business.example">${esc(scanForm.domains)}</textarea><small>One per line. Domain targets are scanned whatever the trade and city.</small></div>
+          <div class="field"><span class="lbl">Cities</span>
+            <div class="picker">
+              <div class="picker-row"><span class="picker-lbl">Time zone</span><div class="seg">${ZONES.map(([v, t]) => `<button type="button" class="${scanForm.tz === v ? "on" : ""}" data-tz="${v}">${t}</button>`).join("")}</div></div>
+              <div class="picker-row"><span class="picker-lbl">City size</span><div class="seg multi">${SIZES.map(([v, t, h]) => `<button type="button" class="${scanForm.sizes.includes(v) ? "on" : ""}" data-size="${v}">${t} <small>${h}</small></button>`).join("")}</div></div>
+              <div class="picker-row"><span class="picker-lbl">How many</span>
+                <select id="cityCount">${[5, 10, 15, 25].map((n) => `<option${scanForm.count === n ? " selected" : ""}>${n}</option>`).join("")}</select>
+                <label class="skip"><input type="checkbox" class="cb" id="skipScanned" ${scanForm.skipScanned ? "checked" : ""}> Skip cities I've already scanned</label>
+                <span class="grow"></span>
+                <button type="button" class="btn primary" data-act="gen-cities">🎲 Generate cities</button></div>
+              <small>${scannedCities().size} cities scanned so far${scannedCities().size ? ' · <button class="linkbtn" data-act="reset-cities">Reset</button>' : ""}</small>
+            </div>
+            <textarea id="cities" placeholder="Charlotte, NC" style="margin-top:10px" rows="${Math.min(14, Math.max(3, scanForm.cities.split("\n").length + 1))}">${esc(scanForm.cities)}</textarea>
+            <small>One city per line. Generate them above, or type your own. Uses Google Places${live && !places ? " (not connected: add your key in .env)" : ""}.</small></div>
+          <div class="field"><label for="domains">Check specific websites <span class="muted" style="font-weight:500">(optional)</span></label><textarea id="domains" placeholder="smithroofing.com">${esc(scanForm.domains)}</textarea>
+            <small>Already know a business's website? Paste it here, one per line, and Bye Boo checks just that site for Hibu. No city search needed. Leave it empty to search by trade and city.</small></div>
           <div class="grid2">
             <div class="field"><label for="perCity">Max businesses per city</label><input type="number" id="perCity" min="20" max="60" step="20" value="${scanForm.per}"></div>
             <div class="field"><span class="lbl">Yellow Book ad check</span><label class="checks"><label class="${scanForm.ads ? "on" : ""}"><input type="checkbox" class="cb" id="useAds" ${scanForm.ads ? "checked" : ""}> Check Ads Transparency</label></label></div>
@@ -423,6 +467,8 @@
     scanForm.domains = $("#domains").value;
     scanForm.ads = $("#useAds").checked;
     scanForm.per = Number($("#perCity").value) || 60;
+    if ($("#cityCount")) scanForm.count = Number($("#cityCount").value) || 10;
+    if ($("#skipScanned")) scanForm.skipScanned = $("#skipScanned").checked;
     localStorage.setItem("byeboo.scanForm", JSON.stringify(scanForm));
     return scanForm;
   }
@@ -432,12 +478,13 @@
     const cities = f.cities.split(/\n/).map((s) => s.trim()).filter(Boolean);
     const domains = f.domains.split(/[\n,\s]+/).map((s) => s.trim()).filter(Boolean);
     if (!(trades.length && cities.length) && !domains.length) return toast("Pick a trade and a city, or list some domains.");
-    if (S.mode !== "live") return sampleScan(trades, cities, domains);
+    if (S.mode !== "live") { rememberCities(cities); return sampleScan(trades, cities, domains); }
     if (trades.length && cities.length && !S.data.connections.places.configured && !domains.length)
       return toast("Google Places isn't connected. Add GOOGLE_PLACES_API_KEY to .env, or scan a list of domains.", 6000);
     try {
       const j = await api("/api/scan", { trades: cities.length ? trades : [], cities, domains, ads: f.ads, per_city: f.per });
       if (!j.started) return toast(j.message);
+      rememberCities(cities);
       toast("Scan started.");
       pollScan();
     } catch (e) { toast("Couldn't start: " + e.message); }
@@ -512,9 +559,20 @@
       if (a === "approve" || a === "discard") return approveOrDiscard(a);
       if (a === "clear-filters") { S.filters = {}; return render(); }
       if (a === "start-scan") return startScan();
+      if (a === "gen-cities") return generateCities();
+      if (a === "reset-cities") { localStorage.removeItem("byeboo.scannedCities"); toast("Scanned-cities list cleared."); return render(); }
       if (a === "save-settings") return saveSettings();
       if (a === "check-conn") return checkConnections();
       if (a === "close-drawer") return closeDrawer();
+    }
+    const tzb = t.closest("[data-tz]");
+    if (tzb) { readScanForm(); scanForm.tz = tzb.dataset.tz; localStorage.setItem("byeboo.scanForm", JSON.stringify(scanForm)); return render(); }
+    const szb = t.closest("[data-size]");
+    if (szb) {
+      readScanForm();
+      const v = szb.dataset.size, i = scanForm.sizes.indexOf(v);
+      i >= 0 ? scanForm.sizes.splice(i, 1) : scanForm.sizes.push(v);
+      localStorage.setItem("byeboo.scanForm", JSON.stringify(scanForm)); return render();
     }
     const th = t.closest("th[data-sort]");
     if (th) { const c = th.dataset.sort; S.sort = S.sort.col === c ? { col: c, dir: -S.sort.dir } : { col: c, dir: 1 }; return render(); }

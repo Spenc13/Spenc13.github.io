@@ -161,7 +161,7 @@ tbody tr{cursor:pointer}
 .field{margin-bottom:16px}
 .field>label,.field>.lbl{display:block;font-weight:700;margin-bottom:8px}
 .field input[type=text],.field input[type=number],.field textarea{width:100%;border:1px solid var(--line-strong);border-radius:8px;padding:9px 11px;background:#fff;font-weight:600}
-.field textarea{min-height:64px;resize:vertical}
+.field textarea{min-height:64px;resize:vertical;line-height:1.5}
 .field small{display:block;color:var(--ink-3);font-size:12px;margin-top:6px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
 .checks{display:flex;flex-wrap:wrap;gap:8px}
@@ -177,6 +177,19 @@ tbody tr{cursor:pointer}
 .status.cfg{background:var(--plum-100);color:var(--plum-600)}
 .spin{display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid var(--plum-500);border-top-color:transparent;animation:sp 0.8s linear infinite;margin-right:6px}
 @keyframes sp{to{transform:rotate(360deg)}}
+
+.picker{border:1px solid var(--line);background:var(--plum-50);border-radius:10px;padding:12px 12px 10px;display:flex;flex-direction:column;gap:10px}
+.picker-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.picker-lbl{width:78px;font-size:13px;font-weight:700;color:var(--ink-2)}
+.picker select{height:32px;border:1px solid var(--line-strong);border-radius:7px;padding:0 8px;background:#fff;font-weight:600}
+.picker .skip{display:flex;align-items:center;gap:6px;font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden;background:#fff}
+.seg button{border:0;border-right:1px solid var(--line);background:#fff;padding:6px 11px;font-size:13px;font-weight:600;cursor:pointer;color:var(--ink-2)}
+.seg button:last-child{border-right:0}
+.seg button small{font-weight:500;color:var(--ink-3);font-size:11px}
+.seg button.on{background:var(--plum-600);color:#fff}
+.seg button.on small{color:#e9d6e5}
+.seg button:hover:not(.on){background:var(--plum-100)}
 
 /* ---------- drawer ---------- */
 .scrim{position:fixed;inset:0;background:rgba(240,236,242,.55);opacity:0;visibility:hidden;transition:.2s;z-index:30}
