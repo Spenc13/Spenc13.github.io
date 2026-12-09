@@ -124,6 +124,11 @@ def search_candidates(templates, trades, cities, engines=("google", "bing"), say
             except SystemExit:
                 raise
             except Exception as e:  # noqa: BLE001
+                if "401" in str(e):
+                    raise RuntimeError(
+                        "DataForSEO refused the login (401 Unauthorized). In .env, DATAFORSEO_LOGIN must be the "
+                        "email you sign in with and DATAFORSEO_PASSWORD must be the API password shown at "
+                        "https://app.dataforseo.com/api-access (not your website password).") from e
                 failed += 1
                 say(f"  {eng}: {q}  -> search failed: {e}")
                 if failed >= 3 and not out:
