@@ -58,9 +58,9 @@ def state():
 
 def connections(check=False):
     out = {
-        "dataforseo": {"label": "DataForSEO", "what": "Traffic estimates",
+        "dataforseo": {"label": "DataForSEO", "what": "Hibu search and traffic estimates",
                        "configured": bool(config.DATAFORSEO_LOGIN and config.DATAFORSEO_PASSWORD)},
-        "places": {"label": "Google Places", "what": "Discovery and review counts",
+        "places": {"label": "Google Places", "what": "Review counts and city-wide discovery",
                    "configured": bool(config.PLACES_KEY)},
         "sheet": {"label": "Google Sheet", "what": "Leads, Hot Leads, Ads Running tabs",
                   "configured": bool(config.SERVICE_ACCOUNT_FILE and config.SHEET_ID)},
@@ -145,21 +145,33 @@ class ScanJob:
             return {"running": self.running, "lines": list(self.lines), "blocked": self.blocked,
                     "started": self.started, "finished": self.finished}
 
-    def start(self, trades, cities, domains, use_ads, per_city):
+    def start(self, trades, cities, domains, use_ads, per_city, source="search", searches=None, engines=None):
         with self.lock:
             if self.running:
                 return False
             self.running, self.lines, self.blocked = True, [], ""
             self.started, self.finished = datetime.now().isoformat(timespec="seconds"), ""
-        threading.Thread(target=self._run, args=(trades, cities, domains, use_ads, per_city), daemon=True).start()
+        threading.Thread(target=self._run, args=(trades, cities, domains, use_ads, per_city, source,
+                                                         searches, engines), daemon=True).start()
         return True
 
-    def _run(self, trades, cities, domains, use_ads, per_city):
+    def _run(self, trades, cities, domains, use_ads, per_city, source="search", searches=None, engines=None):
         import concurrent.futures as cf
         from .ads import AdChecker
         try:
             cands = [(fetch.normalize_domain(d), {}) for d in domains if d.strip()]
-            if trades and cities:
+            from . import discover
+            searches = [x for x in (searches or discover.DEFAULT_SEARCHES) if x.strip()]
+            needs_city = any("{city}" in x or "{state}" in x for x in searches)
+            if source == "search" and (cities or not needs_city) and (trades or not any("{trade}" in x for x in searches)):
+                engines = [e for e in (engines or ["google", "bing"]) if e in ("google", "bing")] or ["google"]
+                self.log(f"Hibu search on {' and '.join(e.title() for e in engines)} (DataForSEO): "
+                         f"{len(searches)} search phrase(s), {len(trades) or 1} trade(s), {len(cities) or 1} city(ies)")
+                found, info = discover.search_candidates(searches, trades, cities, engines, say=self.log)
+                self.log(f"  {info['searches']} searches, {len(found)} websites found, "
+                         f"DataForSEO cost ${info['cost']:.4f}")
+                cands += found
+            elif source == "places" and trades and cities:
                 from . import discover
                 for t in trades:
                     self.log(f"Searching Google Places: {t} in {', '.join(cities)}")
@@ -246,7 +258,8 @@ class Handler(BaseHTTPRequestHandler):
             b = self._body()
             if path == "/api/scan":
                 ok = SCAN.start(b.get("trades", []), b.get("cities", []), b.get("domains", []),
-                                b.get("ads", True), int(b.get("per_city", 60)))
+                                b.get("ads", True), int(b.get("per_city", 60)), b.get("source", "search"),
+                                b.get("searches"), b.get("engines"))
                 return self._json({"started": ok, "message": "" if ok else "A scan is already running."})
             if path == "/api/approve":
                 rows, summary = store.approve(b.get("ids", []))

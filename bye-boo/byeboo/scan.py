@@ -63,6 +63,7 @@ def scan_domain(domain, hint=None, ads_checker=None, deep=True, today=None):
         hibu_strong_count=fp["strong_count"],
         final_url=home.final_url,
         fetched_via=home.via,
+        found_by=hint.get("found_by", ""),
     )
     if not deep:
         return row
@@ -77,7 +78,9 @@ def scan_domain(domain, hint=None, ads_checker=None, deep=True, today=None):
     name = hint.get("name") or extract.business_name(hs, domain)
     row.update(
         business_name=name,
-        trade=hint.get("trade") or extract.trade(hs, htext),
+        # a site found by a web search: trust the page over the search's trade word
+        trade=(extract.trade(hs, htext) or hint.get("trade")) if hint.get("found_by")
+        else (hint.get("trade") or extract.trade(hs, htext)),
         city=hint.get("city") or city,
         state=hint.get("state") or state,
         owner_name=owner,
@@ -145,7 +148,7 @@ def fingerprint_report(cands, quick, tag="scan"):
             "loaded": "no" if q.get("error") else "yes", "fetched_via": q.get("fetched_via", ""),
             "problem": q.get("error", ""), "hibu_match": q.get("hibu_match", ""),
             "hibu_confidence": q.get("hibu_confidence", ""), "signals": q.get("hibu_signals", ""),
-            "redirect": q.get("redirect_note", ""),
+            "redirect": q.get("redirect_note", ""), "found_by": (h or {}).get("found_by", ""),
         })
     config.OUTPUT_DIR.mkdir(exist_ok=True)
     path = config.OUTPUT_DIR / f"{tag}-report-{datetime.now():%Y%m%d-%H%M%S}.csv"
