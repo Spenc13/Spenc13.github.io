@@ -9,6 +9,10 @@ reviews, and writes each lead to one Google Sheet for a daily call list.
 Double-click **`start-byeboo.bat`** in the `bye-boo` folder. The first run installs everything and
 opens `.env` in Notepad for your keys; run it again and Bye Boo opens at http://127.0.0.1:8765.
 
+**Updates are automatic.** Each start checks GitHub for a newer Bye Boo; when there is one it
+downloads it and replaces the program files, keeping `.env`, `data/`, `output/` and `logs/`.
+With no internet it just starts the version you have. (`run.ps1` does the work.)
+
 ## Setup (Windows, by hand)
 
 ```
@@ -38,7 +42,8 @@ py -m byeboo ui
 Opens Bye Boo in your browser at http://127.0.0.1:8765 (this computer only). The hero video plays
 when the app first opens (Skip intro, or Esc). Tabs: **Leads**, **Hot Leads**, **Ads Running**,
 **Scan Review** (approve or discard results before they reach your leads and Google Sheet),
-**Run Scan** (trades + cities through Google Places, or a list of domains, with a live progress log)
+**Run Scan** (trades + cities through Google Places, with a random-city picker by time zone and
+city size; or specific websites you already know; live progress log)
 and **Settings** (limits and connection checks). The first 5 columns stay frozen; click a row for
 the detail drawer; call status and notes save to `data/store.json` (git-ignored) and, when the
 sheet is connected, to its **Call Tracking** tab a few seconds after each change. The app is the
