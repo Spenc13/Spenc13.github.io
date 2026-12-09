@@ -28,8 +28,8 @@ Fill in `.env` (it is git-ignored, never commit it):
 
 | Key | What |
 |---|---|
-| `DATAFORSEO_LOGIN` / `DATAFORSEO_PASSWORD` | traffic estimates |
-| `GOOGLE_PLACES_API_KEY` | discovery + review counts (Places API **(New)** must be enabled) |
+| `DATAFORSEO_LOGIN` / `DATAFORSEO_PASSWORD` | Hibu search (Google and Bing results) and traffic estimates |
+| `GOOGLE_PLACES_API_KEY` | review counts and "Every business" discovery (Places API **(New)** must be enabled) |
 | `GOOGLE_SERVICE_ACCOUNT_FILE` | full path to the service-account JSON (keep it outside the repo) |
 | `GOOGLE_SHEET_ID` | the ID in the sheet URL; share the sheet with the service account's email as Editor |
 
@@ -42,8 +42,8 @@ py -m byeboo ui
 Opens Bye Boo in your browser at http://127.0.0.1:8765 (this computer only). The hero video plays
 when the app first opens (Skip intro, or Esc). Tabs: **Leads**, **Hot Leads**, **Ads Running**,
 **Scan Review** (approve or discard results before they reach your leads and Google Sheet),
-**Run Scan** (trades + cities through Google Places, with a random-city picker by time zone and
-city size; or specific websites you already know; live progress log)
+**Run Scan** (Hibu search or every business, for trades + cities, with a random-city picker by
+time zone and city size; or specific websites you already know; live progress log)
 and **Settings** (limits and connection checks). The first 5 columns stay frozen; click a row for
 the detail drawer; call status and notes save to `data/store.json` (git-ignored) and, when the
 sheet is connected, to its **Call Tracking** tab a few seconds after each change. The app is the
@@ -51,16 +51,34 @@ source of truth for that tab: change call status and notes in the app, not in th
 "Sample workspace" shows fictional data, and is all you get when the page is opened without the
 server running.
 
+## Finding Hibu sites
+
+Run Scan has two ways to find businesses:
+
+- **Hibu search** (default): searches Google and Bing through DataForSEO's SERP API for text that
+  Hibu sites carry, for each trade and city, then fingerprint-checks every result. Only sites with
+  2+ strong signals count as matches. The default searches are
+  `"what our satisfied customers are saying" {trade} {city}` (on all 10 known Hibu test sites) and
+  `"By Hibu Websites" {trade} {city}` (visible on only a few). Edit them in the Search phrases box:
+  one search per line, Google syntax, with `{trade}`, `{city}` and `{state}` filled in. Each search
+  costs a fraction of a cent of DataForSEO balance; the log shows the total.
+- **Every business**: pulls up to 60 businesses per city from Google Places and checks each site.
+  Most won't be Hibu.
+
+Every scan saves `output/scan-report-*.csv` listing each site checked, how it was found, whether
+it loaded, and which Hibu signals matched.
+
 ## Commands
 
 ```
 py -m byeboo test                                  # fingerprint rules vs the known lists
+py -m byeboo search --trade roofer --city "Charlotte, NC" --city "Gastonia, NC"   # Hibu search
 py -m byeboo discover --trade roofer --city "Charlotte, NC" --city "Greenville, SC"
 py -m byeboo scan example.com other.com            # full scan of specific domains
 py -m byeboo write output\discover-YYYYMMDD-HHMMSS.json   # after you review the results
 ```
 
-`scan` and `discover` never touch the sheet. They save `output/*.json` and `.csv` for review;
+`scan`, `search` and `discover` never touch the sheet. They save `output/*.json` and `.csv` for review;
 `write` pushes a reviewed file (Hibu matches only, unless `--include-non-hibu`).
 Add `--no-ads` to skip the Ads Transparency check.
 

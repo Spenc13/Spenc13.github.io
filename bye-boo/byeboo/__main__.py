@@ -120,11 +120,30 @@ def cmd_discover(args):
     with cf.ThreadPoolExecutor(8) as ex:
         quick = list(ex.map(lambda c: scan.scan_domain(c[0], deep=False), cands))
     hits = [(c[0], c[1]) for c, q in zip(cands, quick) if q.get("hibu_match") == "yes"]
-    print(f"{len(hits)} Hibu matches")
+    for line in scan.fingerprint_report(cands, quick, "discover")[0]:
+        print(line)
     rows = _full_scan(hits, not args.no_ads) if hits else []
     _print_rows(rows)
     if rows:
         _save(rows, "discover")
+
+
+def cmd_search(args):
+    from . import discover
+    cands, info = discover.search_candidates(args.search or discover.DEFAULT_SEARCHES, args.trade or [],
+                                             args.city or [], args.engine or ["google", "bing"], say=print)
+    print(f"{info['searches']} searches, {len(cands)} websites found, DataForSEO cost ${info['cost']:.4f}; fingerprinting...")
+    if not cands:
+        return
+    with cf.ThreadPoolExecutor(8) as ex:
+        quick = list(ex.map(lambda c: scan.scan_domain(c[0], c[1], deep=False), cands))
+    hits = [c for c, q in zip(cands, quick) if q.get("hibu_match") == "yes"]
+    for line in scan.fingerprint_report(cands, quick, "search")[0]:
+        print(line)
+    rows = _full_scan(hits, not args.no_ads) if hits else []
+    _print_rows(rows)
+    if rows:
+        _save(rows, "search")
 
 
 def cmd_write(args):
@@ -157,6 +176,13 @@ def main(argv=None):
     d.add_argument("--city", action="append", required=True, help='e.g. "Charlotte, NC" (repeatable)')
     d.add_argument("--max", type=int, default=60, help="max candidates per city")
     d.add_argument("--no-ads", action="store_true")
+    f = sp.add_parser("search", help="find sites by searching Google/Bing for Hibu text, then confirm by fingerprint")
+    f.add_argument("--trade", action="append", help="e.g. roofer (repeatable)")
+    f.add_argument("--city", action="append", help='e.g. "Charlotte, NC" (repeatable)')
+    f.add_argument("--search", action="append",
+                   help='search phrase with {trade} {city} {state}, e.g. \'"By Hibu Websites" {trade} {city}\' (repeatable)')
+    f.add_argument("--engine", action="append", choices=["google", "bing"])
+    f.add_argument("--no-ads", action="store_true")
     u = sp.add_parser("ui")
     u.add_argument("--port", type=int, default=8765)
     u.add_argument("--no-browser", action="store_true")
@@ -164,7 +190,7 @@ def main(argv=None):
     w.add_argument("file")
     w.add_argument("--include-non-hibu", action="store_true")
     args = ap.parse_args(argv)
-    return {"test": cmd_test, "scan": cmd_scan, "discover": cmd_discover, "write": cmd_write,
+    return {"test": cmd_test, "scan": cmd_scan, "discover": cmd_discover, "search": cmd_search, "write": cmd_write,
             "ui": lambda a: __import__("byeboo.server", fromlist=["run"]).run(a.port, not a.no_browser)}[args.cmd](args) or 0
 
 
