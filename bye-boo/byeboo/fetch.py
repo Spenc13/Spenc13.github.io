@@ -7,8 +7,14 @@ import requests
 from . import config, log
 
 LOG = log.get("fetch")
+# Two identities. Some hosts (SiteGround and others) drop requests that claim to be Chrome but
+# aren't a real browser; others (some Cloudflare setups) refuse non-browser clients. Try both.
+_plain_session = requests.Session()
+_plain_session.headers.update({"User-Agent": "ByeBoo/1.0 (site check)",
+                               "Accept-Language": "en-US,en;q=0.9"})
 _session = requests.Session()
-_session.headers.update({"User-Agent": config.USER_AGENT, "Accept-Language": "en-US,en;q=0.9"})
+_session.headers.update({"User-Agent": config.USER_AGENT, "Accept-Language": "en-US,en;q=0.9",
+                         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"})
 
 
 def normalize_domain(value):
@@ -20,22 +26,50 @@ def normalize_domain(value):
 
 
 class Page:
-    def __init__(self, url, final_url, status, html, headers=None):
+    def __init__(self, url, final_url, status, html, headers=None, error="", via="http"):
         self.url, self.final_url, self.status, self.html = url, final_url, status, html
         self.headers = headers or {}
+        self.error, self.via = error, via
 
 
-def get(url, timeout=25):
+def _one(session, url, timeout):
     try:
-        r = _session.get(url, timeout=timeout, allow_redirects=True)
-        if r.status_code in (403, 429, 503) or (r.ok and len(r.text) < 500):
-            pw = _get_playwright(url)
-            if pw:
-                return pw
-        return Page(url, r.url, r.status_code, r.text if r.ok else "", dict(r.headers))
+        r = session.get(url, timeout=timeout, allow_redirects=True)
+        err = "" if r.ok else f"HTTP {r.status_code}"
+        return Page(url, r.url, r.status_code, r.text if r.ok else "", dict(r.headers), err)
     except requests.RequestException as e:
-        LOG.warning("fetch failed %s: %s", url, e)
-        return Page(url, url, 0, "")
+        return Page(url, url, 0, "", error=f"{e.__class__.__name__}")
+
+
+def _plain(url, timeout):
+    """Fast fetch without a browser, as a plain client and then as Chrome. Never raises."""
+    first = _one(_plain_session, url, timeout)
+    if _usable(first):
+        return first
+    second = _one(_session, url, timeout)
+    if _usable(second):
+        return second
+    second.error = " / ".join(dict.fromkeys(x for x in (first.error, second.error) if x)) or "empty page"
+    return second
+
+
+def _usable(page):
+    return bool(page and page.html and len(page.html) >= 500)
+
+
+def get(url, timeout=25, browser_fallback=True):
+    """Plain HTTP first; if the site refuses it (blocked, error page, connection reset,
+    bot check), load it in a real browser instead."""
+    page = _plain(url, timeout)
+    if _usable(page) or not browser_fallback:
+        return page
+    pw = _get_playwright(url)
+    if _usable(pw):
+        return pw
+    if pw and pw.error and not page.error:
+        page.error = pw.error
+    page.error = (page.error or "empty page") + (f"; browser: {pw.error}" if pw and pw.error else "")
+    return page
 
 
 def head_ok(url, timeout=15):
@@ -63,24 +97,40 @@ def _get_playwright(url):
     try:
         with sync_playwright() as p:
             b = p.chromium.launch(**config.launch_kwargs())
-            pg = b.new_page(user_agent=config.USER_AGENT)
-            resp = pg.goto(url, wait_until="domcontentloaded", timeout=45000)
-            pg.wait_for_timeout(2500)
-            html = pg.content()
-            final = pg.url
-            b.close()
-            return Page(url, final, resp.status if resp else 0, html)
+            try:
+                pg = b.new_page(user_agent=config.USER_AGENT, locale="en-US")
+                resp = pg.goto(url, wait_until="domcontentloaded", timeout=30000)
+                try:  # let bot checks / redirects finish
+                    pg.wait_for_load_state("networkidle", timeout=10000)
+                except Exception:  # noqa: BLE001
+                    pass
+                pg.wait_for_timeout(1500)
+                html, final = pg.content(), pg.url
+                status = resp.status if resp else 0
+                return Page(url, final, status, html, via="browser",
+                            error="" if len(html) >= 500 else f"browser got HTTP {status}")
+            finally:
+                b.close()
     except Exception as e:  # noqa: BLE001
-        LOG.warning("playwright fetch failed %s: %s", url, e)
-        return None
+        LOG.warning("browser fetch failed %s: %s", url, e)
+        return Page(url, url, 0, "", error=f"browser {e.__class__.__name__}", via="browser")
 
 
 def fetch_home(domain):
+    """Homepage: fast tries first, then a real browser if the site refused all of them."""
+    tried = []
     for url in (f"https://{domain}/", f"https://www.{domain}/", f"http://{domain}/"):
-        page = get(url)
-        if page.html:
+        page = _plain(url, 15)
+        if _usable(page):
             return page
-    return Page(f"https://{domain}/", f"https://{domain}/", 0, "")
+        tried.append(page.error or "empty page")
+    for url in (f"https://{domain}/", f"https://www.{domain}/"):
+        pw = _get_playwright(url)
+        if _usable(pw):
+            return pw
+        tried.append(pw.error if pw else "browser unavailable")
+    return Page(f"https://{domain}/", f"https://{domain}/", 0, "",
+                error="; ".join(dict.fromkeys(tried)))
 
 
 SUBPAGE_KEYS = {

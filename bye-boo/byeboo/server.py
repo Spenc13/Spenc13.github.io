@@ -177,7 +177,9 @@ class ScanJob:
             hits = [c for c, q in zip(uniq, quick) if q.get("hibu_match") == "yes"]
             for c, q in zip(uniq, quick):
                 if q.get("error"):
-                    self.log(f"  {c[0]}: {q['error']}")
+                    self.log(f"  could not load {c[0]}: {q['error']}")
+            for line in scan.fingerprint_report(uniq, quick)[0]:
+                self.log(line)
             self.log(f"{len(hits)} Hibu matches: {', '.join(h[0] for h in hits) or 'none'}")
             rows = []
             checker = AdChecker() if use_ads and hits else None

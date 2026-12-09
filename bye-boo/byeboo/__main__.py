@@ -120,7 +120,8 @@ def cmd_discover(args):
     with cf.ThreadPoolExecutor(8) as ex:
         quick = list(ex.map(lambda c: scan.scan_domain(c[0], deep=False), cands))
     hits = [(c[0], c[1]) for c, q in zip(cands, quick) if q.get("hibu_match") == "yes"]
-    print(f"{len(hits)} Hibu matches")
+    for line in scan.fingerprint_report(cands, quick, "discover")[0]:
+        print(line)
     rows = _full_scan(hits, not args.no_ads) if hits else []
     _print_rows(rows)
     if rows:
