@@ -93,6 +93,10 @@ def build_queries(templates, trades, cities):
     return out
 
 
+class Cancelled(Exception):
+    """The person pressed Cancel."""
+
+
 class SerpError(RuntimeError):
     def __init__(self, code, message):
         super().__init__(f"{message} (code {code})")
@@ -195,7 +199,7 @@ def _one_search(q, eng):
     return hits, cost, err
 
 
-def search_candidates(templates, trades, cities, engines=("google", "bing"), say=None, workers=6):
+def search_candidates(templates, trades, cities, engines=("google", "bing"), say=None, workers=6, stop=None):
     """Runs every search on every engine (several at once) and returns ([(domain, hint)], summary).
     say(msg) gets one progress line per search. A search that fails is skipped; only
     account problems (login, balance) stop everything."""
@@ -207,6 +211,10 @@ def search_candidates(templates, trades, cities, engines=("google", "bing"), say
     with cf.ThreadPoolExecutor(workers) as ex:
         futs = {ex.submit(_one_search, q, eng): (q, trade, eng) for q, trade, eng in jobs}
         for f in cf.as_completed(futs):
+            if stop and stop():
+                for other in futs:
+                    other.cancel()
+                raise Cancelled()
             q, trade, eng = futs[f]
             hits, c, err = f.result()
             cost += c

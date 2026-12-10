@@ -133,6 +133,18 @@ class ScanJob:
         self.lines = []
         self.blocked = ""
         self.started = self.finished = ""
+        self.cancel_requested = False
+
+    def cancel(self):
+        with self.lock:
+            if not self.running or self.cancel_requested:
+                return False
+            self.cancel_requested = True
+        self.log("Cancelling... (stopping after the step in progress)")
+        return True
+
+    def stopped(self):
+        return self.cancel_requested
 
     def log(self, msg):
         with self.lock:
@@ -143,13 +155,13 @@ class ScanJob:
     def snapshot(self):
         with self.lock:
             return {"running": self.running, "lines": list(self.lines), "blocked": self.blocked,
-                    "started": self.started, "finished": self.finished}
+                    "started": self.started, "finished": self.finished, "cancelling": self.cancel_requested}
 
     def start(self, trades, cities, domains, use_ads, per_city, source="search", searches=None, engines=None):
         with self.lock:
             if self.running:
                 return False
-            self.running, self.lines, self.blocked = True, [], ""
+            self.running, self.lines, self.blocked, self.cancel_requested = True, [], "", False
             self.started, self.finished = datetime.now().isoformat(timespec="seconds"), ""
         threading.Thread(target=self._run, args=(trades, cities, domains, use_ads, per_city, source,
                                                          searches, engines), daemon=True).start()
@@ -158,6 +170,8 @@ class ScanJob:
     def _run(self, trades, cities, domains, use_ads, per_city, source="search", searches=None, engines=None):
         import concurrent.futures as cf
         from .ads import AdChecker
+        from .discover import Cancelled
+        rows = []
         try:
             cands = [(fetch.normalize_domain(d), {}) for d in domains if d.strip()]
             from . import discover
@@ -167,13 +181,16 @@ class ScanJob:
                 engines = [e for e in (engines or ["google", "bing"]) if e in ("google", "bing")] or ["google"]
                 self.log(f"Hibu search on {' and '.join(e.title() for e in engines)} (DataForSEO): "
                          f"{len(searches)} search phrase(s), {len(trades) or 1} trade(s), {len(cities) or 1} city(ies)")
-                found, info = discover.search_candidates(searches, trades, cities, engines, say=self.log)
+                found, info = discover.search_candidates(searches, trades, cities, engines, say=self.log,
+                                                         stop=self.stopped)
                 self.log(f"  {info['searches']} searches, {len(found)} websites found, "
                          f"DataForSEO cost ${info['cost']:.4f}")
                 cands += found
             elif source == "places" and trades and cities:
                 from . import discover
                 for t in trades:
+                    if self.stopped():
+                        raise Cancelled()
                     self.log(f"Searching Google Places: {t} in {', '.join(cities)}")
                     found = discover.places_candidates(t, cities, per_city)
                     self.log(f"  {len(found)} businesses with websites")
@@ -183,9 +200,14 @@ class ScanJob:
                 if d not in seen:
                     seen.add(d)
                     uniq.append((d, h))
+            if self.stopped():
+                raise Cancelled()
             self.log(f"Fingerprinting {len(uniq)} websites...")
             with cf.ThreadPoolExecutor(8) as ex:
-                quick = list(ex.map(lambda c: scan.scan_domain(c[0], deep=False), uniq))
+                quick = list(ex.map(lambda c: {"error": "cancelled"} if self.stopped()
+                                    else scan.scan_domain(c[0], deep=False), uniq))
+            if self.stopped():
+                raise Cancelled()
             hits = [c for c, q in zip(uniq, quick) if q.get("hibu_match") == "yes"]
             for c, q in zip(uniq, quick):
                 if q.get("error"):
@@ -193,12 +215,13 @@ class ScanJob:
             for line in scan.fingerprint_report(uniq, quick)[0]:
                 self.log(line)
             self.log(f"{len(hits)} Hibu matches: {', '.join(h[0] for h in hits) or 'none'}")
-            rows = []
             checker = AdChecker() if use_ads and hits else None
             try:
                 if checker:
                     checker.__enter__()
                 for d, h in hits:
+                    if self.stopped():
+                        raise Cancelled()
                     self.log(f"Full scan: {d}")
                     r = scan.scan_domain(d, h, ads_checker=checker)
                     rows.append(r)
@@ -212,6 +235,12 @@ class ScanJob:
             _flag_shared_phones(rows)
             store.add_pending(rows)
             self.log(f"Done. {len(rows)} results waiting in Scan Review.")
+        except Cancelled:
+            if rows:   # keep the businesses already fully scanned
+                from .__main__ import _flag_shared_phones
+                _flag_shared_phones(rows)
+                store.add_pending(rows)
+            self.log(f"Scan cancelled. {len(rows)} finished result(s) kept in Scan Review.")
         except BaseException as e:  # noqa: BLE001
             self.log(f"Scan failed: {e}")
             LOG.error(traceback.format_exc())
@@ -261,6 +290,9 @@ class Handler(BaseHTTPRequestHandler):
                                 b.get("ads", True), int(b.get("per_city", 60)), b.get("source", "search"),
                                 b.get("searches"), b.get("engines"))
                 return self._json({"started": ok, "message": "" if ok else "A scan is already running."})
+            if path == "/api/scan/cancel":
+                ok = SCAN.cancel()
+                return self._json({"ok": ok, "message": "Cancelling the scan..." if ok else "No scan is running."})
             if path == "/api/approve":
                 rows, summary = store.approve(b.get("ids", []))
                 msg = f"Leads: {summary}."
