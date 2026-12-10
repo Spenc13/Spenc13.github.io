@@ -1,12 +1,16 @@
 """Hibu fingerprint rules.
 
 Strong signals (need 2+ for a match), each counted once no matter how often it appears:
-  image_host     le-cdn.hibuwebsites.com
+  image_host     le-cdn.hibuwebsites.com or cdn.hibuwebsites.com (Hibu's image servers)
   static_host    static-res-cdn.websites.hibu.com
   budurl_footer  budurl.com/hibuprivacy | hibucookie | hibuconditionsofuse | hibunotice
   hibu_paths     /hibu-video-splash | /hibu-eng-menu
   byline         visible text "By Hibu Websites"
-Weak signals: the review-page phrases below (homepage and review page).
+  search_phrase  visible text "Here's what our satisfied customers are saying" (the Hibu search
+                 phrase; the user reports every site carrying it is Hibu, and it was on 10 of 10
+                 known Hibu test sites). It counts once toward the 2+, so the phrase plus any one
+                 Hibu server or footer link is a match; the phrase alone is listed as 1 signal.
+Weak signals: the other review-page phrases below (homepage and review page).
 
 Confidence:
   high    3+ strong, or 2 strong plus a review phrase
@@ -17,15 +21,15 @@ Confidence:
 import re
 
 STRONG = {
-    "image_host": re.compile(r"le-cdn\.hibuwebsites\.com", re.I),
+    "image_host": re.compile(r"(?:le-)?cdn\.hibuwebsites\.com", re.I),
     "static_host": re.compile(r"static-res-cdn\.websites\.hibu\.com", re.I),
     "budurl_footer": re.compile(r"budurl\.com/hibu(?:privacy|cookie|conditionsofuse|notice)", re.I),
     "hibu_paths": re.compile(r"/hibu-(?:video-splash|eng-menu)", re.I),
 }
 BYLINE = re.compile(r"\bBy\s+Hibu\s+Websites\b", re.I)
+SEARCH_PHRASE = re.compile(r"Here[’']?s\s+what\s+our\s+satisfied\s+customers\s+are\s+saying", re.I)
 
 WEAK = {
-    "phrase_heres_what": re.compile(r"Here[’']s what our satisfied customers are saying", re.I),
     "phrase_what_our": re.compile(r"(?<!s )What our satisfied customers are saying", re.I),
     "phrase_faqs": re.compile(r"Check out these FAQs and give us a call today for more information", re.I),
 }
@@ -43,6 +47,8 @@ def detect(pages):
                 strong[name] = label
         if "byline" not in strong and BYLINE.search(text or ""):
             strong["byline"] = label
+        if "search_phrase" not in strong and (SEARCH_PHRASE.search(text or "") or SEARCH_PHRASE.search(html or "")):
+            strong["search_phrase"] = label
         for name, rx in WEAK.items():
             if name not in weak and rx.search(text or ""):
                 weak[name] = label
@@ -66,6 +72,7 @@ def detect(pages):
         "weak": weak,
         "info": info,
         "strong_count": n,
+        "has_phrase": "search_phrase" in strong,
         "summary": ", ".join(
             [f"{k}({v})" for k, v in strong.items()] + [f"{k}({v}, weak)" for k, v in weak.items()]
         ),

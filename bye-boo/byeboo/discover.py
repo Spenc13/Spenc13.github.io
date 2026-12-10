@@ -125,12 +125,15 @@ def serp(query, engine="google", depth=100):
     import requests
     if not (config.DATAFORSEO_LOGIN and config.DATAFORSEO_PASSWORD):
         raise SystemExit("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set in .env")
-    r = requests.post(SERP_URL.format(engine=engine), timeout=150,
+    r = requests.post(SERP_URL.format(engine=engine), timeout=300,
                       auth=(config.DATAFORSEO_LOGIN, config.DATAFORSEO_PASSWORD),
                       json=[dict({"keyword": query, "location_code": 2840, "language_code": "en", "depth": depth},
-                                 # Google serves scrapers "poisoned" results that all point at google.com;
-                                 # this asks DataForSEO to recover the real ones (Google only)
-                                 **({"resolve_poisoned_results": True} if engine == "google" else {}))])
+                                 # Google now hides result links behind google.com/goto?url=<token> wrappers
+                                 # that cannot be unwrapped here; resolve_goto_urls has DataForSEO follow
+                                 # them (free, up to ~40 s slower). resolve_poisoned_results swaps in the
+                                 # real results when Google serves scrapers fake ones. Google only.
+                                 **({"resolve_goto_urls": True, "resolve_poisoned_results": True}
+                                    if engine == "google" else {}))])
     if r.status_code in (401, 402):
         raise SerpError(r.status_code, f"HTTP {r.status_code}")
     r.raise_for_status()
@@ -145,24 +148,40 @@ def serp(query, engine="google", depth=100):
         raise SerpError(code, task.get("status_message", "DataForSEO error"))
     items = ((task.get("result") or [{}])[0] or {}).get("items") or []
     hits = [(result_url(i), i.get("title") or "") for i in items if i.get("type") == "organic"]
+    if engine == "google":
+        for i in items:
+            if i.get("type") == "organic" and _is_google(fetch.normalize_domain(result_url(i) or "x")):
+                LOG.warning("unresolved Google result: url=%s domain=%s breadcrumb=%s",
+                            (i.get("url") or "")[:200], i.get("domain"), i.get("breadcrumb"))
     return hits, float(task.get("cost") or 0)
+
+
+def _is_google(host):
+    return bool(re.search(r"(^|\.)google\.[a-z.]+$", host or ""))
 
 
 def result_url(item):
     """The business's own address for one search result. Google now often hands back its own
-    redirect links (google.com/url?q=...), which made every result look like google.com."""
+    redirect links (google.com/goto?url=<token> or google.com/url?q=...), which made every
+    result look like google.com. Falls back to the domain or the green address line Google shows
+    under the title (the breadcrumb, e.g. "https://www.acmeroofing.com › reviews")."""
     from urllib.parse import parse_qs, urlparse
     url = item.get("url") or ""
     host = urlparse(url).netloc.lower()
-    if re.search(r"(^|\.)google\.[a-z.]+$", host):
-        qs = parse_qs(urlparse(url).query)
-        for key in ("q", "url", "u", "adurl"):
-            v = (qs.get(key) or [""])[0]
-            if v.startswith("http"):
-                return v
-        dom = (item.get("domain") or "").lower()
-        if dom and not re.search(r"(^|\.)google\.", dom):
-            return "https://" + dom
+    if not _is_google(host):
+        return url
+    qs = parse_qs(urlparse(url).query)
+    for key in ("q", "url", "u", "adurl"):
+        v = (qs.get(key) or [""])[0]
+        if v.startswith("http"):
+            return v
+    dom = (item.get("domain") or "").lower()
+    if dom and not _is_google(dom.removeprefix("www.")):
+        return "https://" + dom
+    crumb = (item.get("breadcrumb") or "").strip()
+    m = re.match(r"(?:https?://)?([a-z0-9.-]+\.[a-z]{2,})", crumb, re.I)
+    if m and not _is_google(m.group(1).lower()):
+        return "https://" + m.group(1).lower()
     return url
 
 
