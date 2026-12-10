@@ -58,9 +58,11 @@ Run Scan has two ways to find businesses:
 - **Hibu search** (default): searches Google and Bing through DataForSEO's SERP API for text that
   Hibu sites carry, for each trade and city, then fingerprint-checks every result. Only sites with
   2+ strong signals count as matches. The default searches are
-  `"what our satisfied customers are saying" {trade} {city}` (on all 10 known Hibu test sites) and
-  `"By Hibu Websites" {trade} {city}` (visible on only a few). Edit them in the Search phrases box:
-  one search per line, Google syntax, with `{trade}`, `{city}` and `{state}` filled in. Each search
+  `"Here's what our satisfied customers are saying..." "{trade}" "{city}"` (the phrase is on all 10
+  known Hibu test sites) and `"By Hibu Websites" "{trade}" "{city}"` (visible on only a few), which
+  become e.g. `"Here's what our satisfied customers are saying..." "Roofing" "Charlotte"`. Edit them
+  in the Search phrases box: one search per line, Google syntax, with `{trade}` (Roofing),
+  `{city}` (Charlotte) and `{state}` (NC) filled in. Each search
   costs a fraction of a cent of DataForSEO balance; the log shows the total.
 - **Every business**: pulls up to 60 businesses per city from Google Places and checks each site.
   Most won't be Hibu.
