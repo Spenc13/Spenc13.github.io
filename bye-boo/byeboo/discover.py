@@ -123,7 +123,10 @@ def serp(query, engine="google", depth=100):
         raise SystemExit("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set in .env")
     r = requests.post(SERP_URL.format(engine=engine), timeout=150,
                       auth=(config.DATAFORSEO_LOGIN, config.DATAFORSEO_PASSWORD),
-                      json=[{"keyword": query, "location_code": 2840, "language_code": "en", "depth": depth}])
+                      json=[dict({"keyword": query, "location_code": 2840, "language_code": "en", "depth": depth},
+                                 # Google serves scrapers "poisoned" results that all point at google.com;
+                                 # this asks DataForSEO to recover the real ones (Google only)
+                                 **({"resolve_poisoned_results": True} if engine == "google" else {}))])
     if r.status_code in (401, 402):
         raise SerpError(r.status_code, f"HTTP {r.status_code}")
     r.raise_for_status()
@@ -137,65 +140,85 @@ def serp(query, engine="google", depth=100):
     if code != 20000:
         raise SerpError(code, task.get("status_message", "DataForSEO error"))
     items = ((task.get("result") or [{}])[0] or {}).get("items") or []
-    hits = [(i.get("url") or "", i.get("title") or "") for i in items if i.get("type") == "organic"]
+    hits = [(result_url(i), i.get("title") or "") for i in items if i.get("type") == "organic"]
     return hits, float(task.get("cost") or 0)
 
 
-def search_candidates(templates, trades, cities, engines=("google", "bing"), say=None):
-    """Runs every search on every engine and returns ([(domain, hint)], summary dict).
+def result_url(item):
+    """The business's own address for one search result. Google now often hands back its own
+    redirect links (google.com/url?q=...), which made every result look like google.com."""
+    from urllib.parse import parse_qs, urlparse
+    url = item.get("url") or ""
+    host = urlparse(url).netloc.lower()
+    if re.search(r"(^|\.)google\.[a-z.]+$", host):
+        qs = parse_qs(urlparse(url).query)
+        for key in ("q", "url", "u", "adurl"):
+            v = (qs.get(key) or [""])[0]
+            if v.startswith("http"):
+                return v
+        dom = (item.get("domain") or "").lower()
+        if dom and not re.search(r"(^|\.)google\.", dom):
+            return "https://" + dom
+    return url
+
+
+def _one_search(q, eng):
+    """Page 1 (retried once), then up to 5 pages when page 1 is full.
+    Returns (hits or None, cost, error)."""
+    hits, cost, err = None, 0.0, None
+    for _ in range(2):
+        try:
+            hits, c = serp(q, eng, 10)
+            cost += c
+            break
+        except SystemExit:
+            raise
+        except SerpError as e:
+            if e.code in ACCOUNT_CODES:
+                return None, cost, e
+            err = e
+        except Exception as e:  # noqa: BLE001  (network trouble)
+            err = e
+    if hits is not None and len(hits) >= 8:
+        try:
+            more, c = serp(q, eng, 50)
+            cost += c
+            if len(more) > len(hits):
+                hits = more
+        except SystemExit:
+            raise
+        except SerpError as e:
+            if e.code in ACCOUNT_CODES:
+                return None, cost, e
+        except Exception:  # noqa: BLE001  keep page 1
+            pass
+    return hits, cost, err
+
+
+def search_candidates(templates, trades, cities, engines=("google", "bing"), say=None, workers=6):
+    """Runs every search on every engine (several at once) and returns ([(domain, hint)], summary).
     say(msg) gets one progress line per search. A search that fails is skipped; only
     account problems (login, balance) stop everything."""
+    import concurrent.futures as cf
     say = say or LOG.info
-    queries = build_queries(templates, trades, cities)
-    engines = list(engines)
-    seen, out, cost, failed, ran = set(), [], 0.0, 0, 0
-    streak = {e: 0 for e in engines}      # failures in a row per engine
-    worked = {e: False for e in engines}
-    for q, trade, city in queries:
-        for eng in list(engines):
-            hits, err = None, None
-            # Page 1 first, retried once. An exact-phrase search often has under 10 results,
-            # and asking for pages that don't exist made the engine error and take minutes.
-            for _ in range(2):
-                try:
-                    hits, c = serp(q, eng, 10)
-                    cost += c
-                    break
-                except SystemExit:
-                    raise
-                except SerpError as e:
-                    if e.code in ACCOUNT_CODES:
-                        raise RuntimeError(ACCOUNT_CODES[e.code]) from e
-                    err = e
-                except Exception as e:  # noqa: BLE001  (network trouble)
-                    err = e
-            if hits is not None and len(hits) >= 8:      # page 1 was full: ask for up to 5 pages
-                try:
-                    more, c = serp(q, eng, 50)
-                    cost += c
-                    if len(more) > len(hits):
-                        hits = more
-                except SystemExit:
-                    raise
-                except SerpError as e:
-                    if e.code in ACCOUNT_CODES:
-                        raise RuntimeError(ACCOUNT_CODES[e.code]) from e
-                except Exception:  # noqa: BLE001  keep page 1
-                    pass
-            ran += 1
+    jobs = [(q, trade, eng) for q, trade, _city in build_queries(templates, trades, cities) for eng in engines]
+    seen, out, cost, failed = set(), [], 0.0, 0
+    ok = {e: 0 for e in engines}
+    with cf.ThreadPoolExecutor(workers) as ex:
+        futs = {ex.submit(_one_search, q, eng): (q, trade, eng) for q, trade, eng in jobs}
+        for f in cf.as_completed(futs):
+            q, trade, eng = futs[f]
+            hits, c, err = f.result()
+            cost += c
+            if isinstance(err, SerpError) and err.code in ACCOUNT_CODES:
+                for other in futs:
+                    other.cancel()
+                raise RuntimeError(ACCOUNT_CODES[err.code]) from err
             if hits is None:
                 failed += 1
-                streak[eng] += 1
                 say(f"  {eng}: {q}  -> skipped, search failed: {err}")
-                if streak[eng] >= 4 and not worked[eng]:
-                    engines.remove(eng)
-                    say(f"  {eng.title()} keeps failing, so the rest of this scan uses "
-                        f"{' and '.join(x.title() for x in engines) or 'no search engine'}.")
-                    if not engines:
-                        raise RuntimeError(f"Every search failed ({err}). DataForSEO may be having trouble; "
-                                           "try again later or check https://app.dataforseo.com/.")
                 continue
-            streak[eng], worked[eng] = 0, True
+            ok[eng] += 1
             new, dropped, repeat = 0, [], 0
             for url, title in hits:
                 d = fetch.normalize_domain(url) if url else ""
@@ -205,6 +228,8 @@ def search_candidates(templates, trades, cities, engines=("google", "bing"), say
                 if not d or SKIP_HOSTS.search(d) or NOT_A_BUSINESS.search(d):
                     if d and d not in dropped:
                         dropped.append(d)
+                        if re.search(r"(^|\.)google\.", d):
+                            LOG.warning("result still points at Google: %s", url[:300])
                     continue
                 seen.add(d)
                 new += 1
@@ -219,4 +244,6 @@ def search_candidates(templates, trades, cities, engines=("google", "bing"), say
                 extra.append("skipped as directories/not a business: " + ", ".join(dropped))
             say(f"  {eng}: {q}  -> {len(hits)} results, {new} new websites"
                 + (f" ({'; '.join(extra)})" if extra else ""))
-    return out, {"searches": ran, "failed": failed, "cost": round(cost, 4)}
+    if jobs and not any(ok.values()):
+        raise RuntimeError("Every search failed. DataForSEO may be having trouble; try again later.")
+    return out, {"searches": len(jobs), "failed": failed, "cost": round(cost, 4)}
