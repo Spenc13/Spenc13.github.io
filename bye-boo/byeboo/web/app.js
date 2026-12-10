@@ -80,7 +80,10 @@
   }
   async function refresh() {
     if (S.mode === "live") {
-      try { S.data = await api("/api/state"); }
+      try {
+        S.data = await api("/api/state");
+        if (S.data.scan && S.data.scan.running && !S.polling) pollScan();   // e.g. page reloaded mid-scan
+      }
       catch (e) { toast("Lost connection to the Bye Boo server. Showing sample data."); S.mode = "sample"; S.data = loadSample(); }
     } else S.data = loadSample();
     render();
@@ -344,9 +347,10 @@
           </div>
           <p class="muted">${live ? "Results go to Scan Review first. Nothing is written to your Google Sheet until you approve it." : "Sample mode searches a fictional local catalog."}</p>
           <div class="row-actions"><button class="btn primary" data-act="start-scan" ${sc.running ? "disabled" : ""}>${sc.running ? '<span class="spin"></span> Scanning…' : icon("play") + (live ? " Start scan" : " Start sample scan")}</button>
+            ${sc.running ? `<button class="btn danger" data-act="cancel-scan" ${sc.cancelling ? "disabled" : ""}>${sc.cancelling ? "Cancelling…" : "✕ Cancel scan"}</button>` : ""}
             <button class="btn" data-act="import">${icon("upload")} Import results</button></div>
         </section>
-        <section class="card panel"><h3>Progress log <span class="pill">${sc.running ? "Running" : sc.finished ? "Last scan" : "Idle"}</span></h3>
+        <section class="card panel"><h3>Progress log <span style="display:flex;gap:8px;align-items:center"><span class="pill">${sc.running ? (sc.cancelling ? "Cancelling" : "Running") : sc.finished ? "Last scan" : "Idle"}</span>${sc.running ? `<button class="btn danger sm" data-act="cancel-scan" ${sc.cancelling ? "disabled" : ""}>${sc.cancelling ? "Cancelling…" : "✕ Cancel"}</button>` : ""}</span></h3>
           ${sc.blocked ? `<div class="alert inline">${esc(/blocked/i.test(sc.blocked) ? sc.blocked : "Ad check blocked: " + sc.blocked)}</div>` : ""}
           ${sc.lines.length ? `<div class="log">${sc.lines.map(esc).join("\n")}</div>` : `<p class="muted">New scan activity will appear here.</p>`}
         </section>
@@ -517,15 +521,34 @@
       pollScan();
     } catch (e) { toast("Couldn't start: " + e.message); }
   }
+  async function cancelScan() {
+    if (S.mode !== "live") {
+      (S.sampleTimers || []).forEach(clearTimeout); S.sampleTimers = [];
+      const sc = S.data.scan; sc.running = false; sc.finished = "now";
+      sc.lines.push(`${new Date().toTimeString().slice(0, 8)}  Scan cancelled.`);
+      render(); return toast("Sample scan cancelled.");
+    }
+    try {
+      const j = await api("/api/scan/cancel", {});
+      toast(j.message);
+      S.data.scan.cancelling = j.ok || S.data.scan.cancelling;
+      render();
+    } catch (e) { toast("Couldn't cancel: " + e.message); }
+  }
   function pollScan() {
     clearInterval(S.poll);
+    S.polling = true;
     S.poll = setInterval(async () => {
       try {
         const sc = await api("/api/scan");
         S.data.scan = sc;
         if (S.page === "scan") render();
-        if (!sc.running) { clearInterval(S.poll); toast("Scan finished. Results are in Scan Review.", 6000); refresh(); }
-      } catch (e) { clearInterval(S.poll); }
+        if (!sc.running) {
+          clearInterval(S.poll); S.polling = false;
+          toast(/Scan cancelled/.test(sc.lines[sc.lines.length - 1] || "") ? "Scan cancelled." : "Scan finished. Results are in Scan Review.", 6000);
+          refresh();
+        }
+      } catch (e) { clearInterval(S.poll); S.polling = false; }
     }, 2000);
   }
   function sampleScan(trades, cities) {
@@ -536,7 +559,7 @@
     localStorage.removeItem("byeboo.sampleReviewed");
     sc.running = true; sc.lines = []; sc.blocked = "";
     render();
-    steps.forEach((s, i) => setTimeout(() => {
+    S.sampleTimers = steps.map((s, i) => setTimeout(() => {
       sc.lines.push(`${new Date().toTimeString().slice(0, 8)}  ${s}`);
       if (s.startsWith("AD CHECK")) sc.blocked = "Ad check blocked. Affected records keep an unknown ad result.";
       if (i === steps.length - 1) { sc.running = false; sc.finished = "now"; toast("Sample scan finished. Results are in Scan Review."); const keep = S.data.scan; S.data = loadSample(); S.data.scan = keep; }
@@ -588,6 +611,7 @@
       if (a === "clear-filters") { S.filters = {}; return render(); }
       if (a === "start-scan") return startScan();
       if (a === "gen-cities") return generateCities();
+      if (a === "cancel-scan") return cancelScan();
       if (a === "reset-searches") { readScanForm(); scanForm.searches = DEFAULT_SEARCHES.join("\n"); localStorage.setItem("byeboo.scanForm", JSON.stringify(scanForm)); return render(); }
       if (a === "reset-cities") { localStorage.removeItem("byeboo.scannedCities"); toast("Scanned-cities list cleared."); return render(); }
       if (a === "save-settings") return saveSettings();
