@@ -69,7 +69,12 @@ Run Scan has two ways to find businesses:
 
 Every scan saves `output/scan-report-*.csv` listing each site checked, how it was found, whether
 it loaded, which Hibu signals matched, and whether the page really contains the search phrase
-(`has_search_phrase`). If none do, the search engine ignored the quotes; Bing often does this.
+(`has_search_phrase`), and whether it is in the state you searched (`in_searched_state`). When a
+city is entered with its state ("Cary, NC"), sites whose address is in another state are dropped
+from the matches (and listed in the log). For more results, add a statewide search such as
+`"Here's what our satisfied customers are saying" "{trade}" "{state}"`: it runs once per state
+and pulls up to 100 results per engine. If none of the sites contain the phrase, the search
+engine ignored the quotes; Bing often does this.
 Google searches ask DataForSEO to unwrap Google's `google.com/goto` links (`resolve_goto_urls`),
 which can make each Google search take up to a few minutes.
 
@@ -89,9 +94,9 @@ Add `--no-ads` to skip the Ads Transparency check.
 
 ## How each field is produced
 
-- **Hibu fingerprint** (`byeboo/fingerprint.py`): six strong signals ((le-)cdn.hibuwebsites.com,
+- **Hibu fingerprint** (`byeboo/fingerprint.py`): seven strong signals ((le-)cdn.hibuwebsites.com,
   static-res-cdn.websites.hibu.com, budurl.com/hibu* footer links, /hibu-video-splash or
-  /hibu-eng-menu paths, "By Hibu Websites" byline, and the search phrase "Here's what our
+  /hibu-eng-menu paths, "By Hibu Websites" byline, Hibu's reports.hibu.com call-tracking script, and the search phrase "Here's what our
   satisfied customers are saying"). A match needs 2+, so the phrase alone is listed as 1 signal.
   The other review-page phrases are weak signals. Confidence: high = 3+ strong, or 2 strong + a phrase; medium = 2 strong; low = 1 strong
   (recorded, not a match).

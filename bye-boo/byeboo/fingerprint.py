@@ -5,6 +5,8 @@ Strong signals (need 2+ for a match), each counted once no matter how often it a
   static_host    static-res-cdn.websites.hibu.com
   budurl_footer  budurl.com/hibuprivacy | hibucookie | hibuconditionsofuse | hibunotice
   hibu_paths     /hibu-video-splash | /hibu-eng-menu
+  call_tracking  reports.hibu.com phone-tracking script (ybDynamicPhoneInsertion); on 8 of 10 known
+                 Hibu sites, and also on sites Hibu markets but did not build
   byline         visible text "By Hibu Websites"
   search_phrase  visible text "Here's what our satisfied customers are saying" (the Hibu search
                  phrase; the user reports every site carrying it is Hibu, and it was on 10 of 10
@@ -25,6 +27,7 @@ STRONG = {
     "static_host": re.compile(r"static-res-cdn\.websites\.hibu\.com", re.I),
     "budurl_footer": re.compile(r"budurl\.com/hibu(?:privacy|cookie|conditionsofuse|notice)", re.I),
     "hibu_paths": re.compile(r"/hibu-(?:video-splash|eng-menu)", re.I),
+    "call_tracking": re.compile(r"reports\.hibu\.com|ybDynamicPhoneInsertion", re.I),
 }
 BYLINE = re.compile(r"\bBy\s+Hibu\s+Websites\b", re.I)
 SEARCH_PHRASE = re.compile(r"Here[’']?s\s+what\s+our\s+satisfied\s+customers\s+are\s+saying", re.I)

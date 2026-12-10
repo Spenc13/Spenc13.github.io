@@ -247,3 +247,41 @@ def gatekeeper_notes(text, owner, sitemap_pages):
         risk += 1
     verdict = "likely owner-operated" if risk < 0 else ("possible gatekeeper" if risk > 0 else "unclear")
     return verdict + (": " + "; ".join(reasons) if reasons else "")
+
+
+US_STATES = {"AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California",
+             "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia",
+             "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois", "IN": "Indiana",
+             "IA": "Iowa", "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana", "ME": "Maine", "MD": "Maryland",
+             "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi", "MO": "Missouri",
+             "MT": "Montana", "NE": "Nebraska", "NV": "Nevada", "NH": "New Hampshire", "NJ": "New Jersey",
+             "NM": "New Mexico", "NY": "New York", "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio",
+             "OK": "Oklahoma", "OR": "Oregon", "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina",
+             "SD": "South Dakota", "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont",
+             "VA": "Virginia", "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming"}
+_ABBR_IN_ADDRESS = re.compile(r",\s*([A-Z]{2})\.?\s+\d{5}\b|,\s*([A-Z]{2})\b(?![A-Za-z])")
+
+
+def state_check(want, texts):
+    """Is the business in the searched state? want: "NC" or "North Carolina"; texts: visible text
+    of the pages loaded. Returns "yes" (the state appears in an address or by name), "no" (only
+    other states' addresses appear) or "unknown" (no address found)."""
+    want = (want or "").strip()
+    abbr = want.upper() if want.upper() in US_STATES else next(
+        (a for a, n in US_STATES.items() if n.lower() == want.lower()), "")
+    if not abbr:
+        return "unknown"
+    name = US_STATES[abbr]
+    # addresses first ("Tampa, FL 33602"): a page can mention other states in passing
+    seen = {m.group(1) or m.group(2) for t in texts for m in _ABBR_IN_ADDRESS.finditer(t or "")} & set(US_STATES)
+    if abbr in seen:
+        return "yes"
+    if seen:
+        return "no"
+    if any(re.search(r"\b" + re.escape(name) + r"\b", t or "", re.I) for t in texts):
+        return "yes"
+    # only other states written out by name; "Washington", "Georgia" and "Indiana" are also
+    # common street and place words, so they alone do not decide it
+    others = {a for a, n in US_STATES.items() if a != abbr and any(
+        re.search(r"\b" + re.escape(n) + r"\b", t or "") for t in texts)}
+    return "no" if others - {"WA", "GA", "IN"} else "unknown"
