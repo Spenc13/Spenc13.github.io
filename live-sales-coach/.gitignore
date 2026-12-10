@@ -17,6 +17,14 @@ web/spencer.png
 spencer-selling-style.md
 notes/
 
+# Coaching library: company material stays local (format and examples are public)
+library/*
+
+# Prospect folders and Rev Ops records stay on this computer
+prospects/
+!library/README.md
+!library/_examples/
+
 # Python
 __pycache__/
 *.pyc

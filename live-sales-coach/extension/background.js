@@ -23,7 +23,7 @@ function shouldSend(msg) {
 chrome.runtime.onMessage.addListener((msg) => {
   if (!msg || msg.kind !== 'call-event' || !shouldSend(msg)) return;
   const body = {};
-  for (const k of ['event', 'type', 'source', 'phone', 'contact', 'company', 'callId', 'direction']) {
+  for (const k of ['event', 'type', 'source', 'phone', 'contact', 'company', 'record', 'callId', 'direction']) {
     if (msg[k]) body[k] = String(msg[k]).slice(0, 120);
   }
   fetch(COACH_URL, {

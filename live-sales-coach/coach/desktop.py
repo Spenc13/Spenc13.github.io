@@ -308,6 +308,8 @@ class MainWindow(QMainWindow):
             # Pre-call glossary from the HubSpot record that's open: confirmed names.
             g = {"Prospect": ev.get("contact"), "Company": ev.get("company")}
             g = {k: v for k, v in g.items() if v}
+            if ev.get("record"):
+                self.hubspot_record = {"id": str(ev["record"])[:40], "at": time.monotonic()}
             if g:
                 self.glossary_candidate = {"names": g, "at": time.monotonic()}
                 self.bridge.post("glossary", g)
@@ -562,6 +564,11 @@ class MainWindow(QMainWindow):
             self.runner.call(self.session.swap_speakers)
         elif cmd.startswith("bd_"):
             self.handle_breakdown(cmd, msg)
+        elif cmd == "set_vertical":
+            v = msg.get("vertical") or None
+            self.cfg.setdefault("retrieval", {})["vertical"] = v or "auto"     # for the next call too
+            if self.session and self.session.running:
+                self.runner.call(self.session.set_vertical, v)
         elif cmd == "set_stage" and self.session and self.session.running:
             v = msg.get("stage")
             self.runner.call(self.session.set_stage, None if v in (None, "auto") else str(v))
@@ -632,6 +639,9 @@ class MainWindow(QMainWindow):
         gc = self.glossary_candidate
         if mode == "live" and gc and time.monotonic() - gc["at"] < 15 * 60:
             info = {**(info or {}), "glossary": dict(gc["names"])}
+        hr = getattr(self, "hubspot_record", None)
+        if mode == "live" and hr and time.monotonic() - hr["at"] < 15 * 60:
+            info = {**(info or {}), "hubspot_record": hr["id"]}
         missed = 0.0
         if info and self.pending_call.get("state") == "answered":
             missed = time.monotonic() - self.pending_call.get("at", time.monotonic())

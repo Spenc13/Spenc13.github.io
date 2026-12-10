@@ -151,3 +151,29 @@ phone_bridge:
   # when the call ends, coaching ends. Listens on this computer only.
   enabled: true
   port: 8765                 # if you change this, change it in extension/background.js too
+
+retrieval:
+  # The coaching library (RAG): small approved units in library/. See library/README.md.
+  enabled: true
+  library_dir: library
+  top_k: 4                   # units per card
+  threshold: 0.2             # minimum match score; below it the coach says "confirm with leadership"
+  trigger_boost: 0.35        # added when one of a unit's trigger phrases was said
+  vertical: auto             # auto | roofing | remodeling | pool (also in the app header)
+  # Once at least one unit is approved, facts come only from the library (the offer
+  # reference file is no longer sent). Set false to send both.
+  facts_only_from_library: true
+
+prospects:
+  # After each saved call, the notetaker extracts the fields in prospect_fields.yaml
+  # (with evidence lines and confidence), matches the call to a prospect folder, and
+  # queues the changes for your review (Prospects tab). Nothing is written until you
+  # finish the review. Kept on this computer only (gitignored).
+  dir: prospects
+  fields_file: prospect_fields.yaml
+  notetaker: true
+
+hubspot:
+  # Hook for a future HubSpot sync. OFF: nothing is ever written to HubSpot.
+  enabled: false
+  portal_id: ""              # optional: your HubSpot portal ID, to build record links in Rev Ops records

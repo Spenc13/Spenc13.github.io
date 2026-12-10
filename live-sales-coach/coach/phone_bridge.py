@@ -9,6 +9,7 @@ web pages can't trigger it.
 from __future__ import annotations
 
 import json
+import re
 import logging
 import threading
 from datetime import datetime
@@ -30,12 +31,14 @@ def clean_event(data: dict) -> dict | None:
     if ev not in EVENTS:
         return None
     out = {"event": ev}
-    for k in ("phone", "contact", "company", "direction", "callId", "type", "source"):
+    for k in ("phone", "contact", "company", "direction", "callId", "type", "source", "record"):
         v = data.get(k)
         if isinstance(v, (str, int)) and str(v).strip():
             out[k] = str(v).strip()[:120]
     if out.get("direction") not in (None, "inbound", "outbound"):
         out.pop("direction")
+    if "record" in out and not re.fullmatch(r"(?:contact|company):\d{1,20}", out["record"]):
+        out.pop("record")                      # HubSpot record IDs only
     return out
 
 

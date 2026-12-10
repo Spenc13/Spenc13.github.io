@@ -54,6 +54,12 @@ class CallStore:
         self._coaching.write(json.dumps(record, ensure_ascii=False) + "\n")
         self._coaching.flush()
 
+    def write_turns(self, turns: list[dict]) -> None:
+        """transcript.jsonl: numbered turns (T0001...) the notetaker cites as evidence."""
+        with open(self.dir / "transcript.jsonl", "w", encoding="utf-8") as f:
+            for t in turns:
+                f.write(json.dumps(t, ensure_ascii=False) + "\n")
+
     def log_typed(self, record: dict) -> None:
         """What Spencer typed during the call (ground truth), one JSON line each."""
         with open(self.dir / "typed.jsonl", "a", encoding="utf-8") as f:
