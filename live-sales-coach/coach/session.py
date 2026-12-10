@@ -518,6 +518,12 @@ class CallSession:
         u = Utterance(REP, text, t, 0.0, True, time.monotonic(), typed=True)
         self.transcript.add(u)
         self.typed_notes.append({"t": fmt_clock(t), "text": text})
+        if self.store:
+            try:
+                self.store.log_typed({"timestamp": datetime.now().isoformat(timespec="seconds"),
+                                      "call_time": fmt_clock(t), "stage": self.stage(), "text": text})
+            except OSError as e:
+                log.warning("couldn't log typed note: %s", type(e).__name__)
         self._emit_line(u)
         self.debouncer.note_manual(t)
         self._schedule_tracker(delay=0)
@@ -690,6 +696,8 @@ class CallSession:
         self.store = CallStore(get(self.cfg, "storage.calls_dir", "calls"), self.started_at)
         for rec in self._coaching_log:
             self.store.log_coaching(rec, stamp=False)
+        for n in self.typed_notes:
+            self.store.log_typed({"call_time": n["t"], "text": n["text"]})
         await self._save()
 
     async def _save(self) -> None:

@@ -159,7 +159,7 @@ When you call from a HubSpot record, the companion extension reads the contact's
 
 - **Anytime:** type how you sell in **Coach notes** (for example, "I never give pricing before budget").
 - **After each call:** the coach proposes notes from the transcript, **each citing the [mm:ss] it came from**, plus anything you typed. **Approve, edit, or reject** each one.
-- **Saved only on approval:** nothing is saved during a call. Approved notes go to `spencer-selling-style.md`, which is kept on this computer (it's gitignored), and load into every future call, separate from the playbook.
+- **Saved only on approval:** nothing is saved during a call. Approved notes go to `notes/spencer-selling-style.md`, which is kept on this computer (it's gitignored), and load into every future call, separate from the playbook.
 - **The transcript wins:** if a note conflicts with the transcript, it's **flagged** and can't be approved until you edit it. Edited notes are re-checked against the transcript before they're saved.
 
 ### Transcript and scoring rules

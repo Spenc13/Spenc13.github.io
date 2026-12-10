@@ -48,7 +48,7 @@ For each card, check:
 - [ ] **Typed input:** type "His name is …" during the call. It appears as **You (typed)**, and the coach uses that name.
 - [ ] **HubSpot names:** call from a contact record. A toast shows the confirmed name and company.
 - [ ] **Land the plane:** hidden at the start. **✈ Land the plane** opens it.
-- [ ] **Coach notes:** add one during the call. After the call it's waiting for review, along with proposed notes that cite timestamps. Approve one and check that it's in `spencer-selling-style.md`.
+- [ ] **Coach notes:** add one during the call. After the call it's waiting for review, along with proposed notes that cite timestamps. Approve one and check that it's in `notes/spencer-selling-style.md`, and that what you typed during the call is in the call folder's `typed.jsonl`.
 
 ## C. Audio routing (10 min)
 

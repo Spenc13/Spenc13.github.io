@@ -15,6 +15,7 @@ prompts/*.md
 !prompts/README.md
 web/spencer.png
 spencer-selling-style.md
+notes/
 
 # Python
 __pycache__/

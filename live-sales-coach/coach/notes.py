@@ -1,6 +1,6 @@
 """Spencer's selling notes: proposed after each call, saved only when he approves.
 
-Approved notes live in spencer-selling-style.md (gitignored: personal coaching
+Approved notes live in notes/spencer-selling-style.md (gitignored: personal coaching
 material) and load into the coach's context before every call, separate from
 the playbook.
 """
@@ -17,9 +17,20 @@ HEADER = ("# Spencer's selling notes\n\n"
 _ids = itertools.count(1)
 
 
+OLD_STYLE = "spencer-selling-style.md"          # where notes lived before notes/
+
+
 def style_path(cfg: dict) -> Path:
-    p = Path(get(cfg, "notes.style_file", "spencer-selling-style.md"))
-    return p if p.is_absolute() else APP_DIR / p
+    p = Path(get(cfg, "notes.style_file", "notes/spencer-selling-style.md"))
+    p = p if p.is_absolute() else APP_DIR / p
+    old = APP_DIR / OLD_STYLE
+    if not p.exists() and old.exists() and old != p:
+        try:                                         # carry approved notes over to notes/
+            p.parent.mkdir(parents=True, exist_ok=True)
+            old.replace(p)
+        except OSError:
+            return old
+    return p
 
 
 def load_style(cfg: dict) -> str:
@@ -34,6 +45,7 @@ def save_note(cfg: dict, text: str, call_name: str | None, timestamp: str | None
     """Append one approved note with its citation."""
     p = style_path(cfg)
     if not p.exists():
+        p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(HEADER, encoding="utf-8")
     cite = []
     if call_name:

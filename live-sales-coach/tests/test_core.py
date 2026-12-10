@@ -1497,3 +1497,29 @@ def test_card_spencer_reads_is_marked_used():
     s.running = True
     asyncio.run(s.on_stt(ev))
     assert s._timeline[-1]["used"]
+
+
+def test_typed_lines_are_logged_to_typed_jsonl(tmp_path):
+    from coach.storage import CallStore
+    cfg = load_config()
+    s = CallSession(cfg, PROMPTS, lambda k, d: None, "replay_text", str(ROOT / "samples" / "set_demo_practice.txt"))
+    s.store = CallStore(str(tmp_path))
+    s.engine.client = _FakeClient(REPLY)
+
+    async def run():
+        await s.add_typed("He has 3 crews, not 2")
+        await asyncio.sleep(0.05)
+    asyncio.run(run())
+    rows = [json.loads(l) for l in (Path(s.store.dir) / "typed.jsonl").read_text().splitlines()]
+    assert rows[0]["text"] == "He has 3 crews, not 2" and "call_time" in rows[0]
+
+
+def test_selling_notes_move_to_notes_folder(tmp_path, monkeypatch):
+    import coach.notes as notes
+    monkeypatch.setattr(notes, "APP_DIR", tmp_path)
+    (tmp_path / "spencer-selling-style.md").write_text("# old notes\n- Never price before budget\n")
+    cfg = load_config()
+    p = notes.style_path(cfg)
+    assert p == tmp_path / "notes" / "spencer-selling-style.md" and "Never price before budget" in p.read_text()
+    assert not (tmp_path / "spencer-selling-style.md").exists()
+    assert "Never price before budget" in notes.load_style(cfg)

@@ -54,6 +54,11 @@ class CallStore:
         self._coaching.write(json.dumps(record, ensure_ascii=False) + "\n")
         self._coaching.flush()
 
+    def log_typed(self, record: dict) -> None:
+        """What Spencer typed during the call (ground truth), one JSON line each."""
+        with open(self.dir / "typed.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
     def write_metrics(self, metrics: dict) -> None:
         (self.dir / "metrics.json").write_text(json.dumps(metrics, indent=2, default=str), encoding="utf-8")
 

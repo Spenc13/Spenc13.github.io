@@ -99,7 +99,7 @@ breakdown:
 notes:
   # Approved selling notes (after each call) are saved here and loaded into every
   # call. Kept on this computer only (gitignored).
-  style_file: spencer-selling-style.md
+  style_file: notes/spencer-selling-style.md
 
 live_coach:
   min_prospect_words: 3      # skip "yeah", "mm-hmm" (unless it's a question or an objection)
