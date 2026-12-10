@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import re
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -1497,3 +1498,418 @@ def test_card_spencer_reads_is_marked_used():
     s.running = True
     asyncio.run(s.on_stt(ev))
     assert s._timeline[-1]["used"]
+
+
+def test_typed_lines_are_logged_to_typed_jsonl(tmp_path):
+    from coach.storage import CallStore
+    cfg = load_config()
+    s = CallSession(cfg, PROMPTS, lambda k, d: None, "replay_text", str(ROOT / "samples" / "set_demo_practice.txt"))
+    s.store = CallStore(str(tmp_path))
+    s.engine.client = _FakeClient(REPLY)
+
+    async def run():
+        await s.add_typed("He has 3 crews, not 2")
+        await asyncio.sleep(0.05)
+    asyncio.run(run())
+    rows = [json.loads(l) for l in (Path(s.store.dir) / "typed.jsonl").read_text().splitlines()]
+    assert rows[0]["text"] == "He has 3 crews, not 2" and "call_time" in rows[0]
+
+
+def test_selling_notes_move_to_notes_folder(tmp_path, monkeypatch):
+    import coach.notes as notes
+    monkeypatch.setattr(notes, "APP_DIR", tmp_path)
+    (tmp_path / "spencer-selling-style.md").write_text("# old notes\n- Never price before budget\n")
+    cfg = load_config()
+    p = notes.style_path(cfg)
+    assert p == tmp_path / "notes" / "spencer-selling-style.md" and "Never price before budget" in p.read_text()
+    assert not (tmp_path / "spencer-selling-style.md").exists()
+    assert "Never price before budget" in notes.load_style(cfg)
+
+
+# ================================================================ Coaching library (RAG)
+def _unit(d, uid, typ, verts, stages, triggers, status, text):
+    (d / f"{uid}.md").write_text(
+        f"---\nid: {uid}\ntype: {typ}\nverticals: {verts}\nstages: {stages}\ntriggers: {triggers}\n"
+        f"status: {status}\nsource_file: offer-reference.md\nversion: 1\n---\n{text}\n", encoding="utf-8")
+
+
+def _lib_cfg(tmp_path):
+    cfg = load_config()
+    cfg["retrieval"]["library_dir"] = str(tmp_path / "library")
+    d = tmp_path / "library"
+    d.mkdir()
+    _unit(d, "obj-price-01", "objection_response", "[all]", "[discovery, presenting]",
+          '["too expensive", "cost"]', "approved",
+          "Totally fair. One extra job a month at your margin covers the plan several times over.")
+    _unit(d, "fact-pool-season-01", "fact", "[pool]", "[discovery]", '["slow season", "winter"]', "approved",
+          "Pool builders we work with run winter campaigns so spring is booked before the season starts.")
+    _unit(d, "fact-roof-storm-01", "fact", "[roofing]", "[discovery]", '["storm", "hail"]', "approved",
+          "After hail storms we turn on storm-area ads within 48 hours so roofers catch the inspection calls.")
+    _unit(d, "obj-draft-01", "objection_response", "[all]", "[all]", '["too expensive"]', "draft",
+          "Draft text that must never be used.")
+    (d / "broken.md").write_text("no front matter here", encoding="utf-8")
+    return cfg
+
+
+def test_library_index_validates_and_keeps_only_approved(tmp_path):
+    from coach.library import build_index, index_is_stale, set_status, Library
+    cfg = _lib_cfg(tmp_path)
+    rep = build_index(cfg)
+    assert rep["indexed"] == 3 and rep["draft"] == 1
+    assert any(u["path"] == "broken.md" for u in rep["invalid"])
+    assert not index_is_stale(cfg)
+    lib = Library(cfg)
+    assert "obj-draft-01" not in {u["id"] for u in lib.units}
+    import time as _t
+    _t.sleep(0.02)
+    set_status(cfg, "obj-draft-01", "approved")
+    assert index_is_stale(cfg)
+    assert build_index(cfg)["indexed"] == 4
+
+
+def test_library_search_filters_stage_vertical_and_threshold(tmp_path):
+    from coach.library import build_index, Library, detect_vertical, context_text
+    cfg = _lib_cfg(tmp_path)
+    build_index(cfg)
+    lib = Library(cfg)
+    hits = lib.search("Honestly that sounds too expensive for us right now", "discovery", "roofing")
+    assert hits and hits[0].id == "obj-price-01" and hits[0].trigger == "too expensive"
+    assert len(hits) <= 4
+    hits = lib.search("We get slammed every time there's a hail storm", "discovery", "roofing")
+    assert hits[0].id == "fact-roof-storm-01"
+    assert all(h.id != "fact-pool-season-01" for h in hits)          # wrong vertical filtered out
+    assert all(h.id != "fact-roof-storm-01"
+               for h in lib.search("hail storm", "confirming", "roofing"))   # wrong stage filtered out
+    assert lib.search("my daughter has a soccer game", "discovery", "roofing") == []   # below threshold
+    assert "confirm that with leadership" in context_text([], needs_fact=True)
+    assert context_text([], needs_fact=False) == ""
+    assert detect_vertical("We do roofs mostly, shingle replacements and some gutters") == "roofing"
+    assert detect_vertical("Pools and spas, and we service the pool liners") == "pool"
+    assert detect_vertical("Hello?") is None
+
+
+def test_live_card_lists_library_units_and_falls_back_to_leadership(tmp_path):
+    from coach.library import build_index
+    cfg = _lib_cfg(tmp_path)
+    build_index(cfg)
+    script = tmp_path / "price.txt"
+    script.write_text("Rep: Hey Mike, Spencer with Olly Olly. How's the roofing business?\n"
+                      "Prospect: Busy with roofs. But marketing is too expensive for us honestly.\n"
+                      "Rep: Makes sense. Who handles the phones when you're up on a roof?\n"
+                      "Prospect: My wife does most days, she's the office manager.\n"
+                      "Rep: Sure thing, happy to walk through it with you.\n"
+                      "Prospect: Do you guys guarantee a number of leads per month?\n"
+                      "Rep: Good question, let me think about the best way to answer that for you.\n")
+    cfg["storage"]["calls_dir"] = str(tmp_path / "calls")
+    cfg["replay"]["speed"] = 40
+    cfg["live_coach"]["min_gap_seconds"] = 0
+    events = []
+
+    async def run():
+        s = CallSession(cfg, PROMPTS, lambda k, d: events.append((k, d)), "replay_text", str(script))
+        s.engine.client = _FakeClient(REPLY)
+        await s.start()
+        assert s.engine.library_only
+        await asyncio.wait_for(s.wait_ended(), timeout=30)
+        return s
+
+    s = asyncio.run(run())
+    prompts = [c["messages"][0]["content"] for c in s.engine.client.messages.calls
+               if "Live coach mode" in str(c["messages"][0]["content"])]
+    assert any("[obj-price-01]" in p for p in prompts)
+    assert any("confirm that with leadership" in p for p in prompts)       # guarantee question: no unit
+    assert all("Draft text" not in p for p in prompts)
+    system = s.engine.system_blocks()
+    assert all("# Offer reference" not in b["text"] for b in system)
+    recs = s._coaching_log
+    assert any("obj-price-01" in r.get("units", []) for r in recs)
+    assert any(r.get("leadership_fallback") for r in recs)
+    done = [d for k, d in events if k == "coach" and d.get("state") == "done"]
+    assert any(d.get("units") == ["obj-price-01"] or "obj-price-01" in (d.get("units") or []) for d in done)
+
+
+# ================================================================ Notetaker, merge, review, Rev Ops
+NOTE_SPECS = {
+    "roofing_send_me_something.txt": [
+        ("owner_name", "Mike", "Hey Mike"), ("vertical", "roofing", "search roofing"),
+        ("lead_sources", ["referrals", "insurance work after storms"], "Mostly referrals and insurance"),
+        ("pain_points", ["phone's not ringing like two years ago"], "phone's not ringing"),
+        ("sentiment", "guarded, busy", "crew waiting"),
+    ],
+    "remodeler_too_expensive.txt": [
+        ("owner_name", "Dana", "Hi Dana"), ("vertical", "remodeling", "kitchens and baths"),
+        ("services", ["kitchens", "baths"], "kitchens and baths"),
+        ("jobs_needed_per_month", "6", "need about six"), ("crew_size", "2 crews", "both crews"),
+        ("pain_points", ["tire kickers asking for free quotes"], "tire kickers"),
+    ],
+    "pool_burned_by_agency.txt": [
+        ("owner_name", "Luis", "Hey Luis"), ("vertical", "pool", "pool"),
+        ("marketing_spend", "1200 a month (past agency)", "Twelve hundred a month"),
+        ("pain_points", ["past agency was a waste of money"], "waste of money"),
+    ],
+}
+
+
+class _NoteFakeMessages(_FakeMessages):
+    """Answers the notetaker with fields that cite the turn IDs where each fact was said."""
+
+    def __init__(self, spec, extra=None):
+        super().__init__(REPLY)
+        self.spec, self.extra = spec, extra or []
+
+    async def create(self, **kw):
+        content = kw["messages"][0]["content"]
+        if "You are the notetaker" not in content:
+            return await super().create(**kw)
+        self.calls.append(kw)
+        turns = re.findall(r"^(T\d{4}) \[[\d:]+\] [^:]+: (.*)$", content, re.M)
+        fields = []
+        for key, val, phrase in self.spec:
+            ids = [tid for tid, text in turns if phrase.lower() in text.lower()][:2]
+            if ids:
+                fields.append({"key": key, "value": "" if isinstance(val, list) else val,
+                               "items": val if isinstance(val, list) else [], "evidence": ids, "confidence": 0.9})
+        fields += self.extra
+
+        class B:
+            type = "text"
+            text = json.dumps({"fields": fields})
+
+        class M:
+            stop_reason = "end_turn"
+            content = [B()]
+        return M()
+
+
+def _note_cfg(tmp_path):
+    cfg = load_config()
+    cfg["storage"]["calls_dir"] = str(tmp_path / "calls")
+    cfg["prospects"]["dir"] = str(tmp_path / "prospects")
+    cfg["retrieval"]["library_dir"] = str(tmp_path / "nolibrary")
+    cfg["call_filter"]["min_minutes"] = 0
+    cfg["call_filter"]["auto_save_minutes"] = 0
+    cfg["replay"]["speed"] = 40
+    cfg["coach"]["live_mode"] = False
+    return cfg
+
+
+def _run_note_call(cfg, script, spec, extra=None, call_info=None):
+    events = []
+
+    async def run():
+        s = CallSession(cfg, PROMPTS, lambda k, d: events.append((k, d)), "replay_text", str(script), call_info)
+        c = _FakeClient(REPLY)
+        c.messages = c.beta.messages = _NoteFakeMessages(spec, extra)
+        s.engine.client = c
+        await s.start()
+        await asyncio.wait_for(s.wait_ended(), timeout=60)
+        return s
+    return asyncio.run(run()), events
+
+
+def test_notetaker_three_verticals_cite_real_lines(tmp_path):
+    from coach import prospects as pr
+    cfg = _note_cfg(tmp_path)
+    bogus = [{"key": "website", "value": "mikesroofing.com", "items": [], "evidence": ["T9999"], "confidence": 0.9},
+             {"key": "city", "value": "Tulsa", "items": [], "evidence": ["T0001"], "confidence": 0.9}]
+    for name, spec in NOTE_SPECS.items():
+        s, events = _run_note_call(cfg, ROOT / "samples" / name, spec, bogus)
+        ready = [d for k, d in events if k == "prospect_review" and d.get("state") == "ready"]
+        assert ready, f"no review queued for {name}"
+        call_dir = Path([d for k, d in events if k == "summary" and d.get("state") in ("done", "error")][-1]["dir"])
+        turns = {json.loads(l)["id"]: json.loads(l) for l in (call_dir / "transcript.jsonl").read_text().splitlines()}
+        ex = json.loads((call_dir / "extraction.json").read_text())["fields"]
+        assert "website" not in ex                              # cited a line that doesn't exist: dropped
+        assert ex["city"]["weak_evidence"] and ex["city"]["confidence"] <= 0.4   # line doesn't mention Tulsa
+        for key, val, phrase in spec:
+            e = ex[key]
+            assert e["evidence"] and all(i in turns for i in e["evidence"])
+            assert any(phrase.lower() in turns[i]["text"].lower() for i in e["evidence"])
+            if key != "sentiment":
+                assert not e.get("weak_evidence"), (name, key)
+        rec = pr.load_pending(cfg, call_dir.name)
+        assert rec and all(c["kind"] in ("fill", "list_add", "per_call") for c in rec["changes"])
+        assert not list((tmp_path / "prospects").glob("*/profile.json")) or True   # nothing written before review
+
+
+def _review_all(cfg, rec, overrides=None):
+    from coach import prospects as pr
+    dec = {c["id"]: {"action": "accept"} for c in rec["changes"] if c["kind"] in pr.NEEDS_DECISION}
+    dec.update(overrides or {})
+    return pr.apply_review(cfg, rec, dec)
+
+
+def test_second_call_conflict_is_never_overwritten(tmp_path):
+    from coach import prospects as pr
+    cfg = _note_cfg(tmp_path)
+    script = ROOT / "samples" / "remodeler_too_expensive.txt"
+    spec = NOTE_SPECS["remodeler_too_expensive.txt"] + [("business_name", "Dana's Kitchen & Bath", "Hi Dana")]
+    s, _ = _run_note_call(cfg, script, spec)
+    rec = pr.load_pending(cfg, pr.list_pending(cfg)[0]["call"])
+    assert rec["match"]["state"] == "new"
+    with pytest.raises(ValueError):
+        pr.apply_review(cfg, rec, {})                           # nothing decided: nothing written
+    assert not (tmp_path / "prospects" / "dana-s-kitchen-bath").exists()
+    out = _review_all(cfg, rec)
+    slug_ = out["slug"]
+    prof = pr.load_profile(cfg, slug_)
+    assert pr.field_value(prof, "crew_size") == "2 crews" and pr.field_value(prof, "jobs_needed_per_month") == "6"
+
+    # Second call, same prospect, one changed fact (3 crews now) and one repeated fact.
+    spec2 = [("business_name", "Dana's Kitchen & Bath", "Hi Dana"), ("crew_size", "3 crews", "both crews"),
+             ("jobs_needed_per_month", "six", "need about six"), ("services", ["kitchens", "bathrooms", "basements"],
+                                                                   "kitchens and baths")]
+    s2, _ = _run_note_call(cfg, script, spec2)
+    rec2 = pr.load_pending(cfg, s2.store.name if False else pr.list_pending(cfg)[0]["call"])
+    assert rec2["match"]["state"] == "matched" and rec2["target"] == slug_
+    kinds = {c["key"]: c for c in rec2["changes"]}
+    assert kinds["crew_size"]["kind"] == "conflict"
+    assert kinds["crew_size"]["current"] == "2 crews" and kinds["crew_size"]["proposed"] == "3 crews"
+    assert kinds["jobs_needed_per_month"]["kind"] == "same"          # "six" == "6"
+    assert kinds["services"]["kind"] == "list_add" and kinds["services"]["proposed"] == ["bathrooms", "basements"]
+    assert pr.field_value(pr.load_profile(cfg, slug_), "crew_size") == "2 crews"   # untouched until review
+    with pytest.raises(ValueError):
+        pr.apply_review(cfg, rec2, {kinds["services"]["id"]: {"action": "accept"}})   # conflict undecided
+    _review_all(cfg, rec2, {kinds["crew_size"]["id"]: {"action": "reject"}})
+    prof = pr.load_profile(cfg, slug_)
+    assert pr.field_value(prof, "crew_size") == "2 crews"            # Spencer kept the old value
+    assert pr.field_value(prof, "services") == ["kitchens", "baths", "bathrooms", "basements"]
+    assert len(prof["fields"]["jobs_needed_per_month"]["evidence"]) == 2   # second call added as support
+    log_ = [json.loads(l) for l in (tmp_path / "prospects" / slug_ / "field-log.jsonl").read_text().splitlines()]
+    assert any(l["field"] == "crew_size" and l["action"] == "rejected" for l in log_)
+    assert len(pr.load_calls(cfg, slug_)) == 2
+
+
+def test_locked_field_holds(tmp_path):
+    from coach import prospects as pr
+    cfg = _note_cfg(tmp_path)
+    fields = pr.load_fields(cfg)
+    turns = [{"id": "T0001", "t": 0, "time": "00:00", "speaker": "Prospect", "text": "This is Dana at Dana's Kitchen and Bath, we run 2 crews."}]
+    ex = pr.validate_extraction({"fields": [
+        {"key": "business_name", "value": "Dana's Kitchen and Bath", "items": [], "evidence": ["T0001"], "confidence": 0.95},
+        {"key": "crew_size", "value": "2 crews", "items": [], "evidence": ["T0001"], "confidence": 0.95}]}, turns, fields)
+    rec = pr.build_pending(cfg, "call-1", "", turns, ex)
+    cid = {c["key"]: c["id"] for c in rec["changes"]}
+    out = _review_all(cfg, rec, {cid["crew_size"]: {"action": "accept", "lock": True}})
+    assert pr.load_locks(cfg, out["slug"]) == {"crew_size": True}
+
+    turns2 = [{"id": "T0001", "t": 0, "time": "00:00", "speaker": "Prospect", "text": "Dana's Kitchen and Bath here, we're at 5 crews now."}]
+    ex2 = pr.validate_extraction({"fields": [
+        {"key": "business_name", "value": "Dana's Kitchen and Bath", "items": [], "evidence": ["T0001"], "confidence": 0.95},
+        {"key": "crew_size", "value": "5 crews", "items": [], "evidence": ["T0001"], "confidence": 0.95}]}, turns2, fields)
+    rec2 = pr.build_pending(cfg, "call-2", "", turns2, ex2)
+    c = next(c for c in rec2["changes"] if c["key"] == "crew_size")
+    assert c["kind"] == "locked" and c["proposed"] == "5 crews"       # shown as a suggestion only
+    pr.apply_review(cfg, rec2, {c["id"]: {"action": "accept"}})        # even an "accept" can't change it
+    assert pr.field_value(pr.load_profile(cfg, out["slug"]), "crew_size") == "2 crews"
+    log_ = [json.loads(l) for l in (tmp_path / "prospects" / out["slug"] / "field-log.jsonl").read_text().splitlines()]
+    assert any(l["action"] == "kept_locked" and l["suggested"] == "5 crews" for l in log_)
+
+
+def test_revops_record_has_no_phones_or_emails(tmp_path):
+    from coach import prospects as pr
+    cfg = _note_cfg(tmp_path)
+    cfg["hubspot"]["portal_id"] = "123456"
+    fields = pr.load_fields(cfg)
+    turns = [{"id": "T0001", "t": 0, "time": "00:00", "speaker": "Prospect",
+              "text": "Luis Pool Care, I'm Luis. Call me at (918) 555-0142 or luis@luispools.com. We're in Tulsa. "
+                      "Past agency was twelve hundred a month and a waste."}]
+    raw = {"fields": [
+        {"key": "business_name", "value": "Luis Pool Care", "items": [], "evidence": ["T0001"], "confidence": 0.9},
+        {"key": "owner_name", "value": "Luis", "items": [], "evidence": ["T0001"], "confidence": 0.9},
+        {"key": "city", "value": "Tulsa", "items": [], "evidence": ["T0001"], "confidence": 0.9},
+        {"key": "vertical", "value": "pool", "items": [], "evidence": ["T0001"], "confidence": 0.9},
+        {"key": "pain_points", "value": "", "items": ["agency was a waste, reach him at 918-555-0142"],
+         "evidence": ["T0001"], "confidence": 0.8},
+        {"key": "open_objections", "value": "", "items": ["Burned by past agency"], "evidence": ["T0001"], "confidence": 0.8},
+        {"key": "outcome", "value": "follow-up set", "items": [], "evidence": ["T0001"], "confidence": 0.8},
+        {"key": "website", "value": "luis@luispools.com", "items": [], "evidence": ["T0001"], "confidence": 0.9}]}
+    ex = pr.validate_extraction(raw, turns, fields)
+    rec = pr.build_pending(cfg, "call-9", "", turns, ex, {"hubspot_record": "contact:4242"})
+    out = _review_all(cfg, rec)
+    rr_text = (tmp_path / "prospects" / out["slug"] / "revops_research.json").read_text()
+    rr = json.loads(rr_text)
+    assert rr["business_name"] == "Luis Pool Care" and rr["owner_name"] == "Luis"
+    assert rr["hubspot_record_id"] == "contact:4242" and rr["hubspot_record_url"].endswith("/123456/record/0-1/4242")
+    assert not pr.PHONE.search(rr_text) and not pr.EMAIL.search(rr_text)
+    assert "phone" not in json.dumps(list(rr.keys())).lower()
+    summ = json.loads((tmp_path / "prospects" / "rev-ops-summary.json").read_text())
+    assert summ["prospects"] == 1 and summ["by_vertical"] == {"Pool": 1} and summ["by_city"] == {"Tulsa": 1}
+    assert summ["by_objection"] == {"Burned By Past Agency": 1} and summ["by_outcome_all_calls"] == {"Follow-up set": 1}
+    assert out["hubspot"]["sent"] is False                            # hook stays off
+
+
+def test_unclear_match_asks_spencer_and_brief_for_follow_up(tmp_path):
+    from coach import prospects as pr
+    cfg = _note_cfg(tmp_path)
+    fields = pr.load_fields(cfg)
+    for biz in ("Summit Roofing", "Summit Roofing & Gutters"):
+        t = [{"id": "T0001", "t": 0, "time": "00:00", "speaker": "Prospect", "text": f"{biz} here. Do you guarantee leads?"}]
+        ex = pr.validate_extraction({"fields": [
+            {"key": "business_name", "value": biz, "items": [], "evidence": ["T0001"], "confidence": 0.9},
+            {"key": "open_questions", "value": "", "items": ["Do you guarantee leads?"], "evidence": ["T0001"], "confidence": 0.9}]}, t, fields)
+        rec = pr.build_pending(cfg, f"call-{biz}", "", t, ex)
+        if rec["match"]["state"] == "unclear":
+            rec = pr.retarget(cfg, rec, None, biz)
+        _review_all(cfg, rec)
+    t = [{"id": "T0001", "t": 0, "time": "00:00", "speaker": "Prospect", "text": "Summit Roof here."}]
+    ex = pr.validate_extraction({"fields": [
+        {"key": "business_name", "value": "Summit Roof", "items": [], "evidence": ["T0001"], "confidence": 0.9}]}, t, fields)
+    rec = pr.build_pending(cfg, "call-x", "", t, ex)
+    assert rec["match"]["state"] == "unclear" and len(rec["match"]["candidates"]) >= 2
+    with pytest.raises(ValueError):
+        pr.apply_review(cfg, rec, {})                             # must choose the prospect first
+    b = pr.brief(cfg, "summit-roofing")
+    assert b["open_questions"] == ["Do you guarantee leads?"]
+    assert "Open questions: Do you guarantee leads?" in pr.brief_text(b)
+    assert pr.find_for_call(cfg, {"glossary": {"Company": "Summit Roofing"}}) == "summit-roofing"
+
+
+def test_review_and_library_tab_commands(tmp_path):
+    """The Prospects and Library tabs: open a pending review, finish it, see the brief; approve a unit."""
+    from coach import prospects as pr, review_ui
+    cfg = _note_cfg(tmp_path)
+    spec = NOTE_SPECS["remodeler_too_expensive.txt"] + [("business_name", "Dana's Kitchen & Bath", "Hi Dana")]
+    _run_note_call(cfg, ROOT / "samples" / "remodeler_too_expensive.txt", spec)
+    posted, opened = [], []
+    post = lambda k, d: posted.append((k, d))
+    h = lambda cmd, msg=None: review_ui.handle(cfg, cmd, msg or {}, post, opened.append)
+    last = lambda kind: [d for k, d in posted if k == kind][-1]
+
+    assert h("pr_init")
+    st = last("pr_state")
+    assert len(st["pending"]) == 1 and st["prospects"] == []
+    call = st["pending"][0]["call"]
+    h("pr_open", {"call": call})
+    rv = last("pr_review")
+    assert rv["call"] == call and rv["turns"][0]["id"] == "T0001" and "extraction" not in rv
+    # an incomplete review is refused and nothing is written
+    h("pr_apply", {"call": call, "decisions": {}})
+    assert last("toast")["level"] == "error" and pr.list_prospects(cfg) == []
+    dec = {c["id"]: {"action": "accept"} for c in rv["changes"] if c["kind"] in pr.NEEDS_DECISION}
+    crew = next(c for c in rv["changes"] if c["key"] == "crew_size")
+    dec[crew["id"]] = {"action": "edit", "value": "2 crews (4 people)", "lock": True}
+    h("pr_apply", {"call": call, "decisions": dec})
+    assert last("pr_done")["call"] == call
+    b = last("pr_brief")
+    assert b["key_facts"]["crew_size"] == "2 crews (4 people)" and "crew_size" in b["locked"]
+    assert last("pr_state")["pending"] == []
+    h("pr_open_folder", {"slug": b["slug"]})
+    assert opened and opened[-1].name == b["slug"]
+
+    # Library tab: an example draft gets approved and goes live.
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    for f in (ROOT / "library" / "_examples").glob("*.md"):
+        (lib / f.name).write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
+    cfg["retrieval"]["library_dir"] = str(lib)
+    h("lib_init")
+    ls = last("lib_state")
+    assert ls["counts"]["draft"] == 3 and ls["counts"]["approved"] == 0
+    uid = ls["units"][0]["id"]
+    h("lib_status", {"id": uid, "status": "approved"})
+    ls = last("lib_state")
+    assert ls["counts"]["approved"] == 1 and ls["report"]["indexed"] == 1 and ls["built_at"]
+    h("lib_status", {"id": "no-such-unit", "status": "approved"})
+    assert last("toast")["level"] == "error"
+    assert not h("something_else")

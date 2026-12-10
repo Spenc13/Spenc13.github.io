@@ -156,7 +156,8 @@ class CoachEngine:
         self.use_fallback = bool(get(cfg, "coach.server_fallback", True))
         self.live_thinking = get(cfg, "coach.live_thinking", "between_tools")
         self.prompts = prompts
-        self.style_notes = ""          # approved selling notes (spencer-selling-style.md)
+        self.style_notes = ""          # approved selling notes (notes/spencer-selling-style.md)
+        self.library_only = False      # facts come only from approved library units (retrieval)
         self.client = None
         if api_key_present:
             from anthropic import AsyncAnthropic
@@ -168,7 +169,12 @@ class CoachEngine:
         blocks = [
             {"type": "text", "text": self.prompts.instructions},
             {"type": "text", "text": "# Playbook\n\n" + self.prompts.playbook},
-            {"type": "text", "text": "# Offer reference\n\n" + self.prompts.offer},
+            {"type": "text", "text": "# Offer reference\n\n" + self.prompts.offer} if not self.library_only else
+            {"type": "text", "text": (
+                "# Facts and approved responses\n\nSpecific facts (prices, terms, guarantees, results, features, "
+                "policies) come ONLY from the approved library units included with each request. If none is "
+                "included for a moment that needs a fact, the line says Spencer will confirm it with leadership; "
+                "never guess or invent one.")},
         ]
         if getattr(self.prompts, "discovery", "").strip():
             blocks.append({"type": "text", "text": (
@@ -395,6 +401,11 @@ class CoachEngine:
         except json.JSONDecodeError:
             return {"overview": raw.strip(), "key_wins": [], "missed_opportunities": [], "missed_moments": [],
                     "turning_points": [], "next_steps": []}
+
+    # ---- post-call notetaker -------------------------------------------------
+    async def extract_fields(self, prompt: str, schema: dict) -> dict:
+        """Post-call notetaker: one structured extraction (fields + evidence turn IDs + confidence)."""
+        return await self._json_request(prompt, schema, max_tokens=12000, effort="medium")
 
     # ---- call breakdown ------------------------------------------------------
     async def _json_request(self, prompt: str, schema: dict, max_tokens: int, effort: str = "medium") -> dict:

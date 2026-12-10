@@ -1,0 +1,41 @@
+# Fields the post-call notetaker fills in for each prospect (prospects/<business>/profile.json).
+# Edit freely: add, remove, or relabel fields. Changes apply from the next call.
+#
+#   key:      the field's id (lowercase_with_underscores; don't rename once you have data)
+#   label:    what the review screen shows
+#   type:     text     one value; a different value later is a conflict you resolve
+#             number   same as text, compared as a number
+#             list     items are merged and de-duplicated across calls
+#             per_call stored once per call (never merged), e.g. sentiment and outcome
+#   hint:     tells the notetaker what to look for
+#   revops:   true = included in the Rev Ops record (revops_research.json)
+#
+# Phone numbers and email addresses are never extracted or stored in Rev Ops records.
+
+fields:
+  - {key: business_name, label: Business name, type: text, revops: true, hint: "The prospect's company name"}
+  - {key: owner_name, label: Owner name, type: text, revops: true, hint: "The owner's name (first and last if said)"}
+  - {key: vertical, label: Vertical, type: text, revops: true, hint: "roofing, remodeling, or pool"}
+  - {key: city, label: City / area, type: text, revops: true, hint: "City or metro the business is based in"}
+  - {key: service_area, label: Service area, type: text, revops: false, hint: "How far they travel, towns they cover"}
+  - {key: services, label: Services, type: list, revops: true, hint: "Job types they do (e.g. roof replacement, kitchen remodel)"}
+  - {key: target_jobs, label: Jobs they want more of, type: list, revops: true, hint: "Job types they want more of"}
+  - {key: crew_size, label: Crews / team size, type: text, revops: true, hint: "Number of crews or employees"}
+  - {key: jobs_needed_per_month, label: Jobs needed per month, type: number, revops: true, hint: "Jobs per month needed to keep crews busy"}
+  - {key: avg_job_profit, label: Profit per job, type: text, revops: true, hint: "What one job profits after materials and labor, as said"}
+  - {key: lead_sources, label: Lead sources, type: list, revops: true, hint: "Where their jobs come from today (referrals, Google, Angi...)"}
+  - {key: marketing_spend, label: Monthly marketing spend, type: text, revops: true, hint: "What they spend on marketing, as said"}
+  - {key: marketing_vendors, label: Current marketing vendors, type: list, revops: true, hint: "Agencies or platforms they use or used"}
+  - {key: google_business_profile, label: Google Business Profile, type: text, revops: true, hint: "Whether they have one and its state (none, unclaimed, active, few reviews)"}
+  - {key: website, label: Website, type: text, revops: false, hint: "Whether they have a website, and its address if said"}
+  - {key: decision_makers, label: Decision makers, type: list, revops: false, hint: "Who decides or must approve (names and roles)"}
+  - {key: pain_points, label: Pain points, type: list, revops: true, hint: "Problems in their own words (slow months, no calls, bad agency...)"}
+  - {key: goals, label: Goals, type: list, revops: false, hint: "What they want (more jobs, steadier months, bigger jobs)"}
+  - {key: open_objections, label: Unresolved objections, type: list, revops: true, hint: "Objections raised and NOT resolved by the end of the call"}
+  - {key: resolved_objections, label: Resolved objections, type: list, revops: true, hint: "Objections raised and resolved during the call"}
+  - {key: open_questions, label: Open questions, type: list, revops: false, hint: "Questions the prospect asked that weren't fully answered, or that Spencer still needs to find out"}
+  - {key: promised_follow_ups, label: Promised follow-ups, type: list, revops: false, hint: "Things Spencer or the prospect promised to send or do"}
+  - {key: pending_approvals, label: Pending approvals, type: list, revops: false, hint: "Approvals still needed (partner, spouse, franchisor, lender)"}
+  - {key: next_appointment, label: Next appointment, type: text, revops: true, hint: "Agreed date, time, and format (phone or Google Meet)"}
+  - {key: sentiment, label: Sentiment, type: per_call, revops: true, hint: "The prospect's overall attitude this call: positive, neutral, skeptical, or negative, with a few words why"}
+  - {key: outcome, label: Outcome, type: per_call, revops: true, hint: "demo set, went OTF, follow-up set, not interested, or no decision"}

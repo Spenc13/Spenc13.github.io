@@ -37,7 +37,10 @@
       const link = document.querySelector('a[href*="/record/0-2/"], a[href*="/company/"]');
       company = link ? clean(link.textContent) : '';
     }
-    return { contact: name, company };
+    // The record's ID (last number in the URL), so the coach can link to it without copying contact details.
+    const m = location.pathname.match(/\/(?:record\/0-[12]|contact|company)\/(\d+)/);
+    const record = m ? (isCompany ? 'company:' : 'contact:') + m[1] : '';
+    return { contact: name, company, record };
   }
 
   let last = '';
@@ -50,7 +53,8 @@
     last = key;
     try {
       chrome.runtime.sendMessage({ kind: 'call-event', event: 'context', source: 'hubspot',
-                                   contact: r.contact || undefined, company: r.company || undefined });
+                                   contact: r.contact || undefined, company: r.company || undefined,
+                                   record: r.record || undefined });
     } catch (x) { /* extension reloaded */ }
   }, 2000);
 })();

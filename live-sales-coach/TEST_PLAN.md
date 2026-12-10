@@ -48,7 +48,7 @@ For each card, check:
 - [ ] **Typed input:** type "His name is …" during the call. It appears as **You (typed)**, and the coach uses that name.
 - [ ] **HubSpot names:** call from a contact record. A toast shows the confirmed name and company.
 - [ ] **Land the plane:** hidden at the start. **✈ Land the plane** opens it.
-- [ ] **Coach notes:** add one during the call. After the call it's waiting for review, along with proposed notes that cite timestamps. Approve one and check that it's in `spencer-selling-style.md`.
+- [ ] **Coach notes:** add one during the call. After the call it's waiting for review, along with proposed notes that cite timestamps. Approve one and check that it's in `notes/spencer-selling-style.md`, and that what you typed during the call is in the call folder's `typed.jsonl`.
 
 ## C. Audio routing (10 min)
 
@@ -119,6 +119,19 @@ Call a teammate on **Google Meet**, or through your dialer for phone calls. Give
 - [ ] Type a reason under one improvement, then **Finish: get my action steps**. The reply addresses your reason, and the steps appear in **Action plan**.
 - [ ] Break down another call. **Progress on your earlier action steps** lists each step (improved / partly / not yet / no chance).
 - [ ] Start a replay on the Live coach tab: a card can reference your current action step.
+
+## D5. Library, prospect review, and Rev Ops
+
+- [ ] Copy one unit from `library/_examples/` into `library/`, then open the **Library** tab. It shows as a draft.
+- [ ] Click **Approve**. The count reads "1 approved", and the toast says it's live.
+- [ ] Replay a sample in which the prospect says "send me some info". The card shows **Library: obj-send-me-info-01**.
+- [ ] Replay a call where the prospect asks something the library doesn't cover (such as "do you guarantee results?"). The card says to confirm with leadership and doesn't make up an answer.
+- [ ] Break a unit on purpose (delete its `type:` line), then click **Rebuild index**. It's flagged **Needs fixing**. Put the line back.
+- [ ] After a saved replay, **Review prospect updates** appears on the summary. Open it. Each evidence chip jumps to a transcript line that actually says that thing.
+- [ ] **Finish review** stays disabled until every field is decided. Accept some, edit one, reject one, and lock one, then finish.
+- [ ] Replay the same sample again with one fact changed: it shows as a **Conflict**, with the old value kept until you choose. The locked field shows as **Locked**, and it's not written.
+- [ ] Click the prospect: the brief lists open questions, unresolved objections, and follow-ups.
+- [ ] Open `prospects/<slug>/revops_research.json` and `prospects/rev-ops-summary.json`. There are no phone numbers or emails, and the HubSpot record ID is there if the dialer was linked.
 
 ## E. Go / no-go
 

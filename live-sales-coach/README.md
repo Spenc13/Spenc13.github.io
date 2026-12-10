@@ -149,7 +149,7 @@ That way it doesn't repeat itself, or ask for something you already did.
 
 ### Typing during the call
 
-The box at the top is always available. Type **what you said, what they said, what the transcript missed, or a question**. It's treated as **ground truth**, used right away, and logged in the transcript as **"You (typed)"**.
+The box at the top is always available. Type **what you said, what they said, what the transcript missed, or a question**. It's treated as **ground truth**, used right away, and logged in the transcript as **"You (typed)"**. Each typed line is also saved to `typed.jsonl` in the call folder, with the call time and stage.
 
 ### Names (pre-call glossary)
 
@@ -159,7 +159,7 @@ When you call from a HubSpot record, the companion extension reads the contact's
 
 - **Anytime:** type how you sell in **Coach notes** (for example, "I never give pricing before budget").
 - **After each call:** the coach proposes notes from the transcript, **each citing the [mm:ss] it came from**, plus anything you typed. **Approve, edit, or reject** each one.
-- **Saved only on approval:** nothing is saved during a call. Approved notes go to `spencer-selling-style.md`, which is kept on this computer (it's gitignored), and load into every future call, separate from the playbook.
+- **Saved only on approval:** nothing is saved during a call. Approved notes go to `notes/spencer-selling-style.md`, which is kept on this computer (it's gitignored), and load into every future call, separate from the playbook.
 - **The transcript wins:** if a note conflicts with the transcript, it's **flagged** and can't be approved until you edit it. Edited notes are re-checked against the transcript before they're saved.
 
 ### Transcript and scoring rules
@@ -256,6 +256,65 @@ During live calls, the coach also knows your current action steps and nudges you
 
 Everything is saved on this computer in `breakdowns/<rep>/` (gitignored): a `breakdown.md` you can read or share, a `breakdown.json`, and the rep's `plan.json`. **Open folder** goes there.
 
+### Coaching library (RAG)
+
+Live cards use only facts and responses **you have approved**. Each piece of approved content is one small Markdown file (a "unit") in `library/`. The full format and workflow are in [`library/README.md`](library/README.md), and there are examples in `library/_examples/`.
+
+```markdown
+---
+id: obj-send-me-info-01
+type: objection_response        # fact, objection_response, talk_track, question, proof, policy
+verticals: [all]                # roofing, remodeling, pool, or all
+stages: [discovery]             # discovery, presenting, objection, confirming, or all
+triggers: [send me something, email me]
+status: draft                   # draft → approved → retired
+source_file: playbook-hormozi-miner-voss.md
+version: 1
+---
+Happy to. So I send the right thing and not a generic brochure: ...
+```
+
+- **Only `status: approved` units are used.** Drafts and retired units are never shown in coaching.
+- **Make drafts from a document:** `python tools/draft_units.py prompts/offer-reference.md` splits it into draft units in `library/drafts/`. Read each one, fix the wording, then approve it.
+- **Approve in the app:** the **Library** tab lists every unit, with filters and search. **Approve**, **Back to draft**, **Retire**, and **Open file** are there. Each change rebuilds the index. Units with errors (a missing field, a duplicate ID, an unknown type) are flagged **Needs fixing** and can't be approved.
+- **Rebuild from the command line:** `python tools/build_index.py` checks every unit and prints what's live, what's a draft, and what needs fixing. The app also rebuilds the index at the start of a call if any file changed.
+- **How a card picks units:** the search uses the last thing the prospect said, your two lines before it, the call stage, and the vertical. It filters by stage and vertical, boosts units whose triggers match, ranks by text similarity, and keeps the top 4 that clear the threshold (`retrieval.*` in `config.yaml`). Everything runs on this computer.
+- **On the card:** a small **Library:** line shows which unit IDs it used. They are also saved in `coach.jsonl`.
+- **Nothing fits:** if the prospect asks for a fact and no approved unit clears the threshold, the card tells you to confirm with leadership. It won't guess.
+- **Vertical:** detected from the conversation (roofing, remodeling, or pool). You can pin it with the selector in the health bar.
+- While `retrieval.facts_only_from_library` is on and the library has approved units, `offer-reference.md` is no longer sent as a source of facts.
+
+### Prospect notes (post-call notetaker and review)
+
+After a call is saved, the notetaker reads the full transcript once and proposes updates for that prospect. **Nothing is written until you finish the review.**
+
+1. **Saved with the call:** `transcript.jsonl` (one numbered turn per line, T0001, T0002, ...) and `extraction.json` (every field it found, with the turn IDs that support it and a confidence score). A field citing a line that doesn't exist is dropped. A field whose cited lines don't mention it is marked as weak evidence, and its confidence is capped at 40%.
+2. **Which prospect:** it matches by HubSpot record ID first (from the dialer link), then by company name and owner name. If the match is unclear, it asks you to choose an existing prospect or create a new one.
+3. **Review:** a **Review prospect updates** button appears on the summary, and the **Prospects** tab shows a badge. For each field you see the current value, the proposed value, the confidence, and evidence chips. Click a chip to jump to that line in the transcript. For each one, choose **Accept**, **Edit**, or **Reject**. Conflicts offer **Use new value** or **Keep current**. Tick **Lock** to keep a field from ever changing again. **Finish review and save** stays disabled until every field is decided.
+4. **Merge rules:**
+
+| Case | What happens |
+|---|---|
+| Empty field | **Fill**: you accept, edit, or reject it |
+| Same value as before | **Same**: nothing changes; the call is added as supporting evidence |
+| Different value | **Conflict**: never overwritten without your choice |
+| Locked field (`locks.json`) | **Locked**: shown for reference, never changed |
+| Not mentioned on this call | Left alone |
+| Lists (pain points, objections, follow-ups...) | Merged and de-duplicated; you approve the new items |
+| Sentiment and outcome | Stored per call in `calls.jsonl`, never merged |
+
+5. **Saved per prospect** in `prospects/<business-slug>/`: `profile.json`, `locks.json`, `calls.jsonl`, `field-log.jsonl` (every accepted, edited, rejected, or locked decision, with the call and evidence), and `revops_research.json`.
+6. **Pre-call brief:** click a prospect in the **Prospects** tab to see open questions, unresolved objections, promised follow-ups, pending approvals, and the last outcome. When you call that prospect again, the coach loads the brief automatically.
+
+The fields are defined in `prospect_fields.yaml`. Add, rename, or remove fields there (type `text`, `number`, `list`, or `per_call`, a label, a hint for the notetaker, and whether Rev Ops counts it). Contact fields such as phone numbers and emails are never allowed.
+
+### Rev Ops records
+
+- Each approved review writes `prospects/<slug>/revops_research.json`: business name, owner name, vertical, city, services, the Rev Ops fields, outcomes, and the HubSpot record ID (`contact:123` or `company:123`). If you set `hubspot.portal_id` in `config.yaml`, it also includes a link to the record.
+- **No phone numbers or emails.** They are stripped from every value, and contact keys are dropped before anything is written.
+- `prospects/rev-ops-summary.json` is rebuilt after every approval, with counts by vertical, city, objection, and outcome (all calls, and each prospect's latest outcome).
+- **HubSpot:** `coach/hubspot_hook.py` is a hook for later. It's off (`hubspot.enabled: false`), and even when turned on it doesn't write anything. Nothing is sent to HubSpot.
+
 ## 7. Replay mode (practice without a live call)
 
 Replays run through the same pipeline as a live call: transcript, triggers, coach, scoring, summary, and saving. The dropdown lists the samples, or choose **Replay a file…**
@@ -316,7 +375,8 @@ The objection and buying-signal check is a fast local keyword list in `coach/tri
 
 - **Deepgram:** audio from your mic and from the call, for transcription.
 - **Anthropic:** the prompt files, a short running summary, and the last 4 minutes of transcript with each coaching request, plus the full transcript once for the post-call summary. Call breakdowns send the uploaded recording to Deepgram and the transcripts, your notes, and your action plan to Anthropic.
-- **Nothing else.** Calls are saved only in `calls/` and breakdowns in `breakdowns/`, both gitignored. Check your company's policy and your state's recording-consent rules. Some states require every party's consent.
+- **The notetaker** sends the call's numbered transcript to Anthropic once, after the call, to propose prospect updates.
+- **Nothing else.** No cloud storage, no sync, and no HubSpot writes. The library search runs on this computer. Calls are saved only in `calls/`, breakdowns in `breakdowns/`, and prospects in `prospects/`. The library content (`library/`) and your selling notes (`notes/`) also stay local. All of these are gitignored. Check your company's policy and your state's recording-consent rules. Some states require every party's consent.
 
 ## 11. When something is down
 
@@ -345,7 +405,7 @@ Settings live in `config.yaml`, and each one is commented there. The main ones:
 pytest -q
 ```
 
-The tests run offline, with no keys or audio. They cover reply parsing, trigger detection and debounce, metric math, the request shape (verbatim instructions, cache breakpoint, fallback), and a full text replay that checks all four saved files.
+The tests run offline, with no keys or audio. They cover reply parsing, trigger detection and debounce, metric math, the request shape (verbatim instructions, cache breakpoint, fallback), a full text replay that checks all four saved files, library validation and retrieval, the notetaker on all three samples (every field cites real lines), a second-call conflict that is never overwritten, a lock that holds, an unclear match that asks you, the Prospects and Library tab commands, and Rev Ops records with no phone numbers or emails.
 
 ## Troubleshooting
 
