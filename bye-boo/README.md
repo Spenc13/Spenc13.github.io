@@ -68,7 +68,10 @@ Run Scan has two ways to find businesses:
   Most won't be Hibu.
 
 Every scan saves `output/scan-report-*.csv` listing each site checked, how it was found, whether
-it loaded, and which Hibu signals matched.
+it loaded, which Hibu signals matched, and whether the page really contains the search phrase
+(`has_search_phrase`). If none do, the search engine ignored the quotes; Bing often does this.
+Google searches ask DataForSEO to unwrap Google's `google.com/goto` links (`resolve_goto_urls`),
+which can make each Google search take up to a few minutes.
 
 ## Commands
 
@@ -86,10 +89,11 @@ Add `--no-ads` to skip the Ads Transparency check.
 
 ## How each field is produced
 
-- **Hibu fingerprint** (`byeboo/fingerprint.py`): five strong signals (le-cdn.hibuwebsites.com,
+- **Hibu fingerprint** (`byeboo/fingerprint.py`): six strong signals ((le-)cdn.hibuwebsites.com,
   static-res-cdn.websites.hibu.com, budurl.com/hibu* footer links, /hibu-video-splash or
-  /hibu-eng-menu paths, "By Hibu Websites" byline). A match needs 2+. Review-page phrases are weak
-  signals. Confidence: high = 3+ strong, or 2 strong + a phrase; medium = 2 strong; low = 1 strong
+  /hibu-eng-menu paths, "By Hibu Websites" byline, and the search phrase "Here's what our
+  satisfied customers are saying"). A match needs 2+, so the phrase alone is listed as 1 signal.
+  The other review-page phrases are weak signals. Confidence: high = 3+ strong, or 2 strong + a phrase; medium = 2 strong; low = 1 strong
   (recorded, not a match).
 - **Hibu since**: the Internet Archive's snapshots are searched for the first one carrying Hibu
   markers. The start date falls between the last non-Hibu and first Hibu snapshot. Dated image

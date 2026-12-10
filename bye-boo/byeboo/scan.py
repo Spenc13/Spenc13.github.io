@@ -61,6 +61,7 @@ def scan_domain(domain, hint=None, ads_checker=None, deep=True, today=None):
         hibu_confidence=fp["confidence"],
         hibu_signals=fp["summary"],
         hibu_strong_count=fp["strong_count"],
+        has_search_phrase="yes" if fp["has_phrase"] else "no",
         final_url=home.final_url,
         fetched_via=home.via,
         found_by=hint.get("found_by", ""),
@@ -147,6 +148,7 @@ def fingerprint_report(cands, quick, tag="scan"):
             "city": ", ".join(x for x in ((h or {}).get("city"), (h or {}).get("state")) if x),
             "loaded": "no" if q.get("error") else "yes", "fetched_via": q.get("fetched_via", ""),
             "problem": q.get("error", ""), "hibu_match": q.get("hibu_match", ""),
+            "has_search_phrase": q.get("has_search_phrase", ""),
             "hibu_confidence": q.get("hibu_confidence", ""), "signals": q.get("hibu_signals", ""),
             "redirect": q.get("redirect_note", ""), "found_by": (h or {}).get("found_by", ""),
         })
@@ -159,8 +161,13 @@ def fingerprint_report(cands, quick, tag="scan"):
     loaded = [r for r in rows if r["loaded"] == "yes"]
     hibu = [r for r in rows if r["hibu_match"] == "yes"]
     possible = [r for r in rows if r["hibu_confidence"] == "low"]
+    phrase = [r for r in rows if r["has_search_phrase"] == "yes"]
     lines = [f"Checked {len(rows)} websites: {len(loaded)} loaded, {len(rows) - len(loaded)} could not load, "
-             f"{len(hibu)} Hibu matches (2+ signals), {len(possible)} with only 1 Hibu signal."]
+             f"{len(hibu)} Hibu matches (2+ signals), {len(possible)} with only 1 Hibu signal, "
+             f"{len(phrase)} actually contain \"Here's what our satisfied customers are saying\"."]
+    if loaded and not phrase:
+        lines.append("  None of these sites contain the search phrase, so the search engine ignored the quotes "
+                     "and returned loose matches (Bing often does this).")
     for r in possible:
         lines.append(f"  1 signal only (not counted): {r['domain']} - {r['signals']}")
     lines.append(f"Every site checked is listed in {path}")
