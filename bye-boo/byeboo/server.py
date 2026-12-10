@@ -205,7 +205,7 @@ class ScanJob:
             self.log(f"Fingerprinting {len(uniq)} websites...")
             with cf.ThreadPoolExecutor(8) as ex:
                 quick = list(ex.map(lambda c: {"error": "cancelled"} if self.stopped()
-                                    else scan.scan_domain(c[0], deep=False), uniq))
+                                    else scan.scan_domain(c[0], c[1], deep=False), uniq))
             if self.stopped():
                 raise Cancelled()
             hits = [c for c, q in zip(uniq, quick) if q.get("hibu_match") == "yes"]

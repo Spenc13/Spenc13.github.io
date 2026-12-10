@@ -56,12 +56,17 @@ def scan_domain(domain, hint=None, ads_checker=None, deep=True, today=None):
                 texts.append((kind, t))
 
     fp = fingerprint.detect(pages)
+    in_state = extract.state_check(hint["want_state"], [t for _, t in texts]) if hint.get("want_state") else ""
+    if in_state == "no":   # a match in another state: keep it in the report, but not as a lead
+        fp["is_match"] = False
     row.update(
         hibu_match="yes" if fp["is_match"] else "no",
         hibu_confidence=fp["confidence"],
         hibu_signals=fp["summary"],
         hibu_strong_count=fp["strong_count"],
         has_search_phrase="yes" if fp["has_phrase"] else "no",
+        in_searched_state={"yes": "yes", "no": f"no (searched {hint.get('want_state')})", "unknown": "unknown"}.get(in_state, ""),
+        hibu_signal_match="yes" if fp["strong_count"] >= 2 else "no",
         final_url=home.final_url,
         fetched_via=home.via,
         found_by=hint.get("found_by", ""),
@@ -149,18 +154,21 @@ def fingerprint_report(cands, quick, tag="scan"):
             "loaded": "no" if q.get("error") else "yes", "fetched_via": q.get("fetched_via", ""),
             "problem": q.get("error", ""), "hibu_match": q.get("hibu_match", ""),
             "has_search_phrase": q.get("has_search_phrase", ""),
+            "in_searched_state": q.get("in_searched_state", ""),
+            "_hibu_signals_2plus": q.get("hibu_signal_match", ""),
             "hibu_confidence": q.get("hibu_confidence", ""), "signals": q.get("hibu_signals", ""),
             "redirect": q.get("redirect_note", ""), "found_by": (h or {}).get("found_by", ""),
         })
     config.OUTPUT_DIR.mkdir(exist_ok=True)
     path = config.OUTPUT_DIR / f"{tag}-report-{datetime.now():%Y%m%d-%H%M%S}.csv"
     with open(path, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, list(rows[0]) if rows else ["domain"])
+        cols = [k for k in rows[0] if not k.startswith("_")] if rows else ["domain"]
+        w = csv.DictWriter(f, cols, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
     loaded = [r for r in rows if r["loaded"] == "yes"]
     hibu = [r for r in rows if r["hibu_match"] == "yes"]
-    possible = [r for r in rows if r["hibu_confidence"] == "low"]
+    possible = [r for r in rows if r["hibu_confidence"] == "low" and not r["in_searched_state"].startswith("no")]
     phrase = [r for r in rows if r["has_search_phrase"] == "yes"]
     lines = [f"Checked {len(rows)} websites: {len(loaded)} loaded, {len(rows) - len(loaded)} could not load, "
              f"{len(hibu)} Hibu matches (2+ signals), {len(possible)} with only 1 Hibu signal, "
@@ -168,6 +176,12 @@ def fingerprint_report(cands, quick, tag="scan"):
     if loaded and not phrase:
         lines.append("  None of these sites contain the search phrase, so the search engine ignored the quotes "
                      "and returned loose matches (Bing often does this).")
+    away = [r for r in rows if r["in_searched_state"].startswith("no")]
+    away_hibu = [r for r in away if r["_hibu_signals_2plus"] == "yes"]
+    if away:
+        lines.append(f"  {len(away)} sites are in another state and were dropped"
+                     + (f", including Hibu sites: {', '.join(r['domain'] for r in away_hibu)}" if away_hibu else "")
+                     + ".")
     for r in possible:
         lines.append(f"  1 signal only (not counted): {r['domain']} - {r['signals']}")
     lines.append(f"Every site checked is listed in {path}")
