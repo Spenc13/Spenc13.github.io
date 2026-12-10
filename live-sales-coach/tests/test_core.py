@@ -1863,3 +1863,53 @@ def test_unclear_match_asks_spencer_and_brief_for_follow_up(tmp_path):
     assert b["open_questions"] == ["Do you guarantee leads?"]
     assert "Open questions: Do you guarantee leads?" in pr.brief_text(b)
     assert pr.find_for_call(cfg, {"glossary": {"Company": "Summit Roofing"}}) == "summit-roofing"
+
+
+def test_review_and_library_tab_commands(tmp_path):
+    """The Prospects and Library tabs: open a pending review, finish it, see the brief; approve a unit."""
+    from coach import prospects as pr, review_ui
+    cfg = _note_cfg(tmp_path)
+    spec = NOTE_SPECS["remodeler_too_expensive.txt"] + [("business_name", "Dana's Kitchen & Bath", "Hi Dana")]
+    _run_note_call(cfg, ROOT / "samples" / "remodeler_too_expensive.txt", spec)
+    posted, opened = [], []
+    post = lambda k, d: posted.append((k, d))
+    h = lambda cmd, msg=None: review_ui.handle(cfg, cmd, msg or {}, post, opened.append)
+    last = lambda kind: [d for k, d in posted if k == kind][-1]
+
+    assert h("pr_init")
+    st = last("pr_state")
+    assert len(st["pending"]) == 1 and st["prospects"] == []
+    call = st["pending"][0]["call"]
+    h("pr_open", {"call": call})
+    rv = last("pr_review")
+    assert rv["call"] == call and rv["turns"][0]["id"] == "T0001" and "extraction" not in rv
+    # an incomplete review is refused and nothing is written
+    h("pr_apply", {"call": call, "decisions": {}})
+    assert last("toast")["level"] == "error" and pr.list_prospects(cfg) == []
+    dec = {c["id"]: {"action": "accept"} for c in rv["changes"] if c["kind"] in pr.NEEDS_DECISION}
+    crew = next(c for c in rv["changes"] if c["key"] == "crew_size")
+    dec[crew["id"]] = {"action": "edit", "value": "2 crews (4 people)", "lock": True}
+    h("pr_apply", {"call": call, "decisions": dec})
+    assert last("pr_done")["call"] == call
+    b = last("pr_brief")
+    assert b["key_facts"]["crew_size"] == "2 crews (4 people)" and "crew_size" in b["locked"]
+    assert last("pr_state")["pending"] == []
+    h("pr_open_folder", {"slug": b["slug"]})
+    assert opened and opened[-1].name == b["slug"]
+
+    # Library tab: an example draft gets approved and goes live.
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    for f in (ROOT / "library" / "_examples").glob("*.md"):
+        (lib / f.name).write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
+    cfg["retrieval"]["library_dir"] = str(lib)
+    h("lib_init")
+    ls = last("lib_state")
+    assert ls["counts"]["draft"] == 3 and ls["counts"]["approved"] == 0
+    uid = ls["units"][0]["id"]
+    h("lib_status", {"id": uid, "status": "approved"})
+    ls = last("lib_state")
+    assert ls["counts"]["approved"] == 1 and ls["report"]["indexed"] == 1 and ls["built_at"]
+    h("lib_status", {"id": "no-such-unit", "status": "approved"})
+    assert last("toast")["level"] == "error"
+    assert not h("something_else")

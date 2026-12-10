@@ -19,6 +19,7 @@ from .config import (APP_DIR, WEB_DIR, MissingPrompts, get, hotkey_for_platform,
                      load_prompts)
 from .hotkey import GlobalHotkey, pretty
 from .replay import script_title
+from . import review_ui
 from .runner import AsyncRunner
 from .session import CallSession
 from .breakdown import root as breakdown_root, slug as rep_slug
@@ -564,6 +565,9 @@ class MainWindow(QMainWindow):
             self.runner.call(self.session.swap_speakers)
         elif cmd.startswith("bd_"):
             self.handle_breakdown(cmd, msg)
+        elif cmd.startswith(("pr_", "lib_")):
+            review_ui.handle(self.cfg, cmd, msg, self.bridge.post,
+                             lambda p: QDesktopServices.openUrl(QUrl.fromLocalFile(str(p))))
         elif cmd == "set_vertical":
             v = msg.get("vertical") or None
             self.cfg.setdefault("retrieval", {})["vertical"] = v or "auto"     # for the next call too

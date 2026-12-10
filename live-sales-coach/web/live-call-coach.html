@@ -381,6 +381,44 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
 .bd-progress { display: flex; gap: 8px; align-items: baseline; margin-bottom: 6px; font-size: 13px; }
 .bd-change { font-size: 13px; margin: 6px 0; color: var(--fg); }
 .bd-steps { padding-left: 20px; display: grid; gap: 10px; font-size: 13px; }
+.tab-badge { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: #0b0d14; font-size: 11px; line-height: 18px; margin-left: 4px; }
+.pr-item { display: block; width: 100%; text-align: left; background: var(--panel-2); border: 1px solid transparent; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; }
+.pr-item:hover, .pr-item.on { border-color: var(--accent); }
+.pr-item small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.pr-match { background: var(--panel-2); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 13px; display: grid; gap: 8px; }
+.pr-match .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.pr-group { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 0 6px; }
+.pr-row { background: var(--panel-2); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; border-left: 3px solid var(--line); display: grid; gap: 6px; font-size: 13px; }
+.pr-row.conflict { border-left-color: var(--warn); } .pr-row.fill, .pr-row.list_add { border-left-color: var(--accent); }
+.pr-row.locked { border-left-color: var(--muted); opacity: .85; } .pr-row.decided { border-left-color: var(--good); }
+.pr-row .top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pr-row .top strong { flex: 1 1 160px; }
+.pr-vals { display: grid; grid-template-columns: 1fr; gap: 6px; }
+@media (min-width: 760px) { .pr-vals { grid-template-columns: 1fr 1fr; } }
+.pr-val { background: var(--panel); border-radius: 8px; padding: 6px 8px; overflow-wrap: anywhere; }
+.pr-val .k { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.pr-ev { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); }
+.pr-ev button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; color: var(--fg); font: inherit; font-size: 11px; padding: 2px 6px; cursor: pointer; font-family: ui-monospace, Consolas, monospace; }
+.pr-acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.pr-acts .btn.on { background: var(--accent-soft); border-color: var(--accent); }
+.pr-edit { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; color: var(--fg); padding: 6px 8px; font: inherit; font-size: 13px; }
+.pr-weak { color: var(--warn); font-size: 12px; }
+.pr-transcript { max-height: 320px; overflow: auto; background: var(--panel-2); border-radius: 10px; padding: 8px 10px; font-size: 12px; display: grid; gap: 4px; }
+.pr-transcript .ln { padding: 2px 4px; border-radius: 4px; }
+.pr-transcript .ln.hit { background: var(--accent-soft); }
+.pr-transcript .ln b { font-family: ui-monospace, Consolas, monospace; color: var(--muted); font-weight: 500; margin-right: 6px; }
+.pr-brief h3 { font-size: 13px; margin: 12px 0 4px; }
+.pr-brief ul { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 3px; }
+.pr-kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+.pr-kv span { color: var(--muted); }
+.lib-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.lib-tools input { flex: 1 1 200px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; color: var(--fg); padding: 7px 10px; font: inherit; font-size: 13px; }
+.lib-unit { background: var(--panel-2); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; display: grid; gap: 6px; font-size: 13px; border-left: 3px solid var(--line); }
+.lib-unit.approved { border-left-color: var(--good); } .lib-unit.draft { border-left-color: var(--warn); } .lib-unit.bad { border-left-color: var(--bad); }
+.lib-unit .top { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.lib-unit .top code { flex: 1 1 200px; font-size: 12px; overflow-wrap: anywhere; }
+.lib-unit .meta { color: var(--muted); font-size: 12px; }
+.lib-unit .err { color: var(--bad); font-size: 12px; }
 /* v2: stage bar, statuses, notes */
 .stage-row { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-top: 14px; }
 .seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; flex-wrap: wrap; }
@@ -476,7 +514,7 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
       <p>Olly Olly · Discovery, demo, and close support</p>
     </div>
     <button id="callsBtn" class="btn calls-btn" type="button"><span aria-hidden="true">🗂</span> Past calls</button>
-    <div class="tabs-top" role="tablist"><button id="tabLive" class="on" type="button">Live coach</button><button id="tabBd" type="button">Call breakdown</button></div>
+    <div class="tabs-top" role="tablist"><button id="tabLive" class="on" type="button">Live coach</button><button id="tabBd" type="button">Call breakdown</button><button id="tabPr" type="button">Prospects <span id="prBadge" class="tab-badge" hidden></span></button><button id="tabLib" type="button">Library</button></div>
     <div class="top-spacer"></div>
     <div class="user">
       <div class="avatar"><img id="avatarImg" src="spencer.png" alt="Spencer Faircloth" onerror="this.outerHTML='<div class=&quot;initials&quot;>SF</div>'"></div>
@@ -671,6 +709,7 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
         <button class="btn small" id="sumOpen" hidden>Open folder</button>
         <button class="btn small" id="sumKeep" hidden>Save anyway</button>
         <button class="btn small" id="sumSkip" hidden>Don't save</button>
+        <button class="btn small primary" id="sumReview" hidden>Review prospect updates</button>
       </div>
     </div>
     <p class="overview" id="overview" hidden></p>
@@ -709,6 +748,36 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
   <section class="card span-12" id="bdResultsCard" hidden aria-labelledby="bdr-h">
     <div class="card-head"><h2 id="bdr-h">Breakdown</h2></div>
     <div id="bdResults"></div>
+  </section>
+</main>
+
+<main class="grid" id="prView" hidden>
+  <section class="card span-4" aria-labelledby="prl-h">
+    <div class="card-head"><h2 id="prl-h">Waiting for review</h2><button class="btn small" id="prFolder" type="button">Open folder</button></div>
+    <div id="prPending"></div>
+    <div class="label muted" style="font-size:12px;margin:14px 0 6px;">Prospects</div>
+    <div class="lib-tools"><input id="prSearch" type="search" placeholder="Search prospects" autocomplete="off"></div>
+    <div id="prList"></div>
+  </section>
+  <section class="card span-8" aria-labelledby="prm-h">
+    <div class="card-head"><h2 id="prm-h">Prospect updates</h2><span class="muted" id="prMeta" style="font-size:12px;"></span></div>
+    <div id="prMain"><p class="muted" style="font-size:13px;">After each saved call, the notetaker proposes updates for the prospect. Pick one on the left to review it, or a prospect to see its pre-call brief.</p></div>
+  </section>
+</main>
+
+<main class="grid" id="libView" hidden>
+  <section class="card span-12" aria-labelledby="lib-h">
+    <div class="card-head"><h2 id="lib-h">Coaching library</h2><span class="muted" id="libMeta" style="font-size:12px;"></span></div>
+    <div class="lib-tools">
+      <input id="libSearch" type="search" placeholder="Search units (id, text, triggers)" autocomplete="off">
+      <select class="select" id="libFilter" style="max-width:200px;">
+        <option value="">All units</option><option value="draft">Drafts</option><option value="approved">Approved</option>
+        <option value="retired">Retired</option><option value="bad">Needs fixing</option>
+      </select>
+      <button class="btn small" id="libRebuild" type="button">Rebuild index</button>
+      <button class="btn small" id="libFolderBtn" type="button">Open folder</button>
+    </div>
+    <div id="libList"></div>
   </section>
 </main>
 
@@ -1153,6 +1222,7 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
     $("sumOpen").hidden = true;
     $("sumCopy").hidden = true;
     $("sumKeep").hidden = true; $("sumSkip").hidden = true;
+    $("sumReview").hidden = true;
   }
 
   // ---------------------------------------------------------------- events from Python
@@ -1217,6 +1287,21 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
       case "closing": renderClosing(d); break;
       case "bd_state": renderBd(d); break;
       case "bd_past": onBdPast(d); break;
+      case "pr_state": renderPrState(d); break;
+      case "pr_review": renderReview(d); break;
+      case "pr_brief": renderBrief(d); break;
+      case "lib_state": renderLib(d); break;
+      case "pr_done": prReview = null; if (d.call === prPendingCall) $("sumReview").hidden = true; break;
+      case "pr_brief_clear": prReview = null; $("prm-h").textContent = "Prospect updates"; $("prMeta").textContent = "";
+        $("prMain").innerHTML = '<p class="muted" style="font-size:13px;">Pick a call or a prospect on the left.</p>'; break;
+      case "prospect_review":
+        if (d.state === "ready") {
+          prPendingCall = d.call;
+          $("sumReview").hidden = false;
+          $("sumReview").textContent = "Review prospect updates (" + (d.changes || 0) + ")";
+          send("pr_init");
+        } else if (d.state === "error") { toast(d.error || "Notetaker failed", "error"); }
+        break;
       case "stage": onStage(d); break;
       case "library":
         $("libText").textContent = d.units ? ("Library: " + d.units + " approved") : "Library: empty (using offer reference)";
@@ -1348,12 +1433,18 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
   // ---------------------------------------------------------------- call breakdown tab
   var bdState = null, bdPast = [];
   function setView(v) {
-    var bdv = v === "breakdown";
-    ["callRow", "stageRow", "healthbar", "liveView", "footer"].forEach(function (id) { var n = $(id); if (n) n.hidden = bdv; });
-    $("bdView").hidden = !bdv;
-    $("tabLive").className = bdv ? "" : "on";
-    $("tabBd").className = bdv ? "on" : "";
-    if (bdv) send("bd_init");
+    var live = v === "live";
+    ["callRow", "stageRow", "healthbar", "liveView", "footer"].forEach(function (id) { var n = $(id); if (n) n.hidden = !live; });
+    $("bdView").hidden = v !== "breakdown";
+    $("prView").hidden = v !== "prospects";
+    $("libView").hidden = v !== "library";
+    $("tabLive").className = live ? "on" : "";
+    $("tabBd").className = v === "breakdown" ? "on" : "";
+    $("tabPr").className = v === "prospects" ? "on" : "";
+    $("tabLib").className = v === "library" ? "on" : "";
+    if (v === "breakdown") send("bd_init");
+    if (v === "prospects") send("pr_init");
+    if (v === "library") send("lib_init");
   }
   function bdStatusPill(s) {
     return { active: ["Active", ""], needs_training: ["🚩 Needs training", "warn"], mastered: ["✓ Mastered", "good"] }[s] || [s, ""];
@@ -1497,6 +1588,8 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
   function wireBd() {
     $("tabLive").addEventListener("click", function () { setView("live"); });
     $("tabBd").addEventListener("click", function () { setView("breakdown"); });
+    $("tabPr").addEventListener("click", function () { setView("prospects"); });
+    $("tabLib").addEventListener("click", function () { setView("library"); });
     $("bdRep").addEventListener("change", function () { send("bd_set_rep", { rep: this.value }); });
     $("bdAddFiles").addEventListener("click", function () { send("bd_add_files"); });
     $("bdAddPast").addEventListener("click", function () { send("bd_past_list"); });
@@ -1851,6 +1944,8 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
   renderClosing(null);
   wireV2();
   wireBd();
+  wirePr();
+  wireLib();
   $("landBtn").addEventListener("click", function () {
     if (callState !== "live" && callState !== "paused") { toast("Start a call first."); return; }
     send("land_now");
@@ -1866,6 +1961,284 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
     $("footer").textContent = "Preview only. Run python main.py to use the live coach.";
   }
   $("vertSel").addEventListener("change", function () { send("set_vertical", { vertical: $("vertSel").value }); });
+  // ------------------------------------------------------------ Prospects: review + brief
+  var prState = { pending: [], prospects: [] }, prReview = null, prDecisions = {}, prPendingCall = null;
+  var KIND = { fill: ["New", ""], conflict: ["Conflict", "risk"], list_add: ["Add to list", ""], per_call: ["This call", ""],
+               locked: ["🔒 Locked", ""], same: ["Same as before", "buy"] };
+  function fmtVal(v) {
+    if (v === null || v === undefined || v === "") return "—";
+    return Array.isArray(v) ? (v.length ? v.join(" · ") : "—") : String(v);
+  }
+  function renderPrState(d) {
+    prState = d;
+    var n = (d.pending || []).length;
+    $("prBadge").hidden = !n; $("prBadge").textContent = n;
+    var box = $("prPending"); box.innerHTML = "";
+    if (!n) box.appendChild(el("p", "muted", "Nothing waiting. Saved calls show up here after the notetaker runs."));
+    (d.pending || []).forEach(function (p) {
+      var b = el("button", "pr-item" + (prReview && prReview.call === p.call ? " on" : ""));
+      b.type = "button";
+      b.appendChild(document.createTextNode(p.business || "Unknown business"));
+      b.appendChild(el("small", null, p.call + " · " + p.changes + " change" + (p.changes === 1 ? "" : "s") +
+        (p.match_state === "unclear" ? " · ⚠ which prospect?" : p.match_state === "new" ? " · new prospect" : "")));
+      b.addEventListener("click", function () { send("pr_open", { call: p.call }); });
+      box.appendChild(b);
+    });
+    renderPrList();
+  }
+  function renderPrList() {
+    var q = ($("prSearch").value || "").toLowerCase(), box = $("prList"); box.innerHTML = "";
+    var list = (prState.prospects || []).filter(function (p) {
+      return !q || (p.business_name + " " + p.owner_name + " " + p.city + " " + p.vertical).toLowerCase().indexOf(q) >= 0; });
+    if (!list.length) box.appendChild(el("p", "muted", q ? "No match." : "No prospects yet."));
+    list.forEach(function (p) {
+      var b = el("button", "pr-item"); b.type = "button";
+      b.appendChild(document.createTextNode(p.business_name));
+      b.appendChild(el("small", null, [p.owner_name, p.vertical, p.city].filter(Boolean).join(" · ") +
+        (p.calls ? " · " + p.calls + " call" + (p.calls === 1 ? "" : "s") : "") + (p.last_outcome ? " · " + p.last_outcome : "")));
+      b.addEventListener("click", function () { send("pr_brief", { slug: p.slug }); });
+      box.appendChild(b);
+    });
+  }
+  function needsDecision(c) { return ["fill", "conflict", "list_add", "per_call"].indexOf(c.kind) >= 0; }
+  function prUndecided() {
+    return (prReview ? prReview.changes : []).filter(function (c) {
+      return needsDecision(c) && !(prDecisions[c.id] && prDecisions[c.id].action); }).length;
+  }
+  function jumpTo(id) {
+    var box = $("prTranscript"); if (!box) return;
+    box.hidden = false;
+    Array.prototype.forEach.call(box.querySelectorAll(".ln.hit"), function (n) { n.classList.remove("hit"); });
+    var ln = box.querySelector('[data-id="' + id + '"]');
+    if (ln) { ln.classList.add("hit"); ln.scrollIntoView({ block: "center", behavior: "smooth" }); }
+  }
+  function reviewRow(c) {
+    var dec = prDecisions[c.id] || {};
+    var row = el("div", "pr-row " + c.kind + (dec.action ? " decided" : ""));
+    var top = el("div", "top");
+    top.appendChild(el("strong", null, c.label));
+    var k = KIND[c.kind] || [c.kind, ""];
+    top.appendChild(el("span", "tag " + k[1], k[0]));
+    top.appendChild(el("span", "muted", Math.round((c.confidence || 0) * 100) + "% confident"));
+    row.appendChild(top);
+    var vals = el("div", "pr-vals");
+    var cur = el("div", "pr-val"); cur.appendChild(el("span", "k", c.kind === "per_call" ? "Stored per call" : "Current"));
+    cur.appendChild(document.createTextNode(c.kind === "per_call" ? "(not merged)" : fmtVal(c.current)));
+    var pro = el("div", "pr-val"); pro.appendChild(el("span", "k", c.kind === "list_add" ? "New items" : "From this call"));
+    pro.appendChild(document.createTextNode(fmtVal(c.proposed)));
+    vals.appendChild(cur); vals.appendChild(pro); row.appendChild(vals);
+    if (c.weak_evidence) row.appendChild(el("div", "pr-weak", "⚠ The cited lines don't clearly mention this. Check the transcript before accepting."));
+    var ev = el("div", "pr-ev"); ev.appendChild(document.createTextNode("Evidence:"));
+    (c.evidence || []).forEach(function (id, i) {
+      var b = el("button", null, id); b.type = "button"; b.title = (c.quotes || [])[i] || "";
+      b.addEventListener("click", function () { jumpTo(id); }); ev.appendChild(b);
+    });
+    if (c.quotes && c.quotes[0]) ev.appendChild(el("span", null, "“" + c.quotes[0].replace(/^T\d+ \[[\d:]+\] /, "") + "”"));
+    row.appendChild(ev);
+    if (c.kind === "locked") {
+      row.appendChild(el("div", "muted", "This field is locked. The suggestion is shown for reference and won't be written."));
+      return row;
+    }
+    if (c.kind === "same") {
+      row.appendChild(el("div", "muted", "Matches what's on file. This call is added as supporting evidence."));
+      return row;
+    }
+    var acts = el("div", "pr-acts");
+    function act(label, action, title) {
+      var b = el("button", "btn small" + (dec.action === action ? " on" : ""), label); b.type = "button"; if (title) b.title = title;
+      b.addEventListener("click", function () {
+        var d0 = prDecisions[c.id] || {};
+        prDecisions[c.id] = { action: action, lock: d0.lock, value: action === "edit" ? (d0.value !== undefined ? d0.value : c.proposed) : undefined };
+        renderReview(prReview);
+      });
+      acts.appendChild(b);
+    }
+    if (c.kind === "conflict") { act("Use new value", "accept"); act("Keep current", "reject"); }
+    else { act("Accept", "accept"); act("Reject", "reject"); }
+    act("Edit", "edit");
+    var lk = el("label", "toggle"); var cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!dec.lock;
+    cb.addEventListener("change", function () { prDecisions[c.id] = Object.assign({}, prDecisions[c.id] || {}, { lock: cb.checked }); });
+    lk.appendChild(cb); lk.appendChild(document.createTextNode(" Lock")); lk.title = "Lock this field: later calls can't change it";
+    if (c.kind !== "per_call") acts.appendChild(lk);
+    row.appendChild(acts);
+    if (dec.action === "edit") {
+      var inp = el("input", "pr-edit"); inp.type = "text";
+      var v = dec.value !== undefined ? dec.value : c.proposed;
+      inp.value = Array.isArray(v) ? v.join(", ") : (v || "");
+      inp.placeholder = c.type === "list" ? "Items, separated by commas" : "Value";
+      inp.addEventListener("input", function () {
+        prDecisions[c.id].value = c.type === "list" ? inp.value.split(",").map(function (x) { return x.trim(); }).filter(Boolean) : inp.value;
+      });
+      row.appendChild(inp);
+    }
+    return row;
+  }
+  function renderReview(rec) {
+    if (!rec) return;
+    if (!prReview || prReview.call !== rec.call) prDecisions = {};
+    prReview = rec;
+    renderPrState(prState);
+    $("prm-h").textContent = "Review: " + rec.call;
+    $("prMeta").textContent = "Nothing is written until you finish the review.";
+    var main = $("prMain"); main.innerHTML = "";
+    // which prospect
+    var m = rec.match || {}, mb = el("div", "pr-match");
+    var msg = m.state === "matched" ? "Matched to an existing prospect." :
+              m.state === "new" ? "Looks like a new prospect." :
+              m.state === "chosen" ? "Prospect chosen." : "⚠ Not sure which prospect this is. Please choose.";
+    mb.appendChild(el("div", null, msg));
+    var r1 = el("div", "row");
+    var sel = el("select", "select"); sel.style.maxWidth = "100%";
+    var optNew = el("option", null, "New prospect"); optNew.value = ""; sel.appendChild(optNew);
+    var seen = {};
+    (m.candidates || []).concat(prState.prospects || []).forEach(function (p) {
+      if (seen[p.slug]) return; seen[p.slug] = 1;
+      var o = el("option", null, p.business_name + (p.score ? " (" + Math.round(p.score * 100) + "% match)" : "")); o.value = p.slug; sel.appendChild(o);
+    });
+    sel.value = rec.target || "";
+    var nameIn = el("input", "pr-edit"); nameIn.type = "text"; nameIn.placeholder = "New prospect's business name";
+    nameIn.value = m.new_name || ""; nameIn.style.maxWidth = "320px"; nameIn.hidden = !!rec.target;
+    var applyBtn = el("button", "btn small", m.state === "unclear" ? "Use this prospect" : "Change"); applyBtn.type = "button";
+    applyBtn.addEventListener("click", function () { send("pr_retarget", { call: rec.call, slug: sel.value || null, new_name: nameIn.value }); });
+    sel.addEventListener("change", function () { nameIn.hidden = !!sel.value; });
+    r1.appendChild(sel); r1.appendChild(nameIn); r1.appendChild(applyBtn);
+    mb.appendChild(r1);
+    main.appendChild(mb);
+    var groups = [["Needs your decision", function (c) { return needsDecision(c); }],
+                  ["Locked fields (suggestions only)", function (c) { return c.kind === "locked"; }],
+                  ["Confirmed (same as before)", function (c) { return c.kind === "same"; }]];
+    groups.forEach(function (g) {
+      var rows = rec.changes.filter(g[1]);
+      if (!rows.length) return;
+      main.appendChild(el("div", "pr-group", g[0] + " · " + rows.length));
+      rows.sort(function (a, b) { return (a.kind === "conflict" ? 0 : 1) - (b.kind === "conflict" ? 0 : 1); });
+      rows.forEach(function (c) { main.appendChild(reviewRow(c)); });
+    });
+    if (!rec.changes.length) main.appendChild(el("p", "muted", "The notetaker didn't find any fields in this call."));
+    // transcript
+    var tHead = el("div", "pr-group", "Transcript (click an evidence ID to jump to the line)");
+    main.appendChild(tHead);
+    var tr = el("div", "pr-transcript"); tr.id = "prTranscript";
+    (rec.turns || []).forEach(function (t) {
+      var ln = el("div", "ln"); ln.setAttribute("data-id", t.id);
+      ln.appendChild(el("b", null, t.id + " " + t.time)); ln.appendChild(document.createTextNode(t.speaker + ": " + t.text));
+      tr.appendChild(ln);
+    });
+    main.appendChild(tr);
+    var acts = el("div", "bd-actions");
+    var left = prUndecided();
+    var fin = el("button", "btn primary", left ? "Decide on " + left + " more to finish" : "Finish review and save"); fin.type = "button";
+    fin.disabled = !!left || (m.state === "unclear" && !rec.target);
+    fin.addEventListener("click", function () {
+      fin.disabled = true; fin.textContent = "Saving…";
+      send("pr_apply", { call: rec.call, decisions: prDecisions });
+    });
+    var acceptAll = el("button", "btn small", "Accept all new (not conflicts)"); acceptAll.type = "button";
+    acceptAll.addEventListener("click", function () {
+      rec.changes.forEach(function (c) { if (["fill", "list_add", "per_call"].indexOf(c.kind) >= 0 && !(prDecisions[c.id] || {}).action) prDecisions[c.id] = { action: "accept" }; });
+      renderReview(rec);
+    });
+    var discard = el("button", "btn small danger", "Discard"); discard.type = "button";
+    discard.addEventListener("click", function () {
+      if (confirm("Discard these proposed updates? Nothing will be written for this call.")) send("pr_discard", { call: rec.call });
+    });
+    acts.appendChild(fin); acts.appendChild(acceptAll); acts.appendChild(discard);
+    main.appendChild(acts);
+  }
+  function renderBrief(b) {
+    prReview = null; renderPrState(prState);
+    $("prm-h").textContent = b.business_name; $("prMeta").textContent = "Pre-call brief";
+    var main = $("prMain"); main.innerHTML = "";
+    var box = el("div", "pr-brief");
+    var kv = el("div", "pr-kv");
+    [["Owner", b.owner_name], ["Vertical", b.vertical], ["City", b.city], ["Calls", String(b.calls || 0)],
+     ["Last call", b.last_call], ["Last outcome", b.last_outcome], ["Last sentiment", b.last_sentiment],
+     ["Next appointment", b.next_appointment]].forEach(function (r) {
+      if (!r[1]) return; kv.appendChild(el("span", null, r[0])); kv.appendChild(el("div", null, r[1])); });
+    box.appendChild(kv);
+    [["Open questions", b.open_questions], ["Unresolved objections", b.unresolved_objections],
+     ["Promised follow-ups", b.promised_follow_ups], ["Pending approvals", b.pending_approvals]].forEach(function (sec) {
+      box.appendChild(el("h3", null, sec[0]));
+      var ul = el("ul");
+      if (!sec[1] || !sec[1].length) ul.appendChild(el("li", "muted", "None"));
+      (sec[1] || []).forEach(function (x) { ul.appendChild(el("li", null, x)); });
+      box.appendChild(ul);
+    });
+    var facts = b.key_facts || {};
+    if (Object.keys(facts).length) {
+      box.appendChild(el("h3", null, "Known facts"));
+      var fk = el("div", "pr-kv");
+      Object.keys(facts).forEach(function (k) { fk.appendChild(el("span", null, k.replace(/_/g, " "))); fk.appendChild(el("div", null, fmtVal(facts[k]))); });
+      box.appendChild(fk);
+    }
+    if (b.locked && b.locked.length) box.appendChild(el("p", "muted", "🔒 Locked: " + b.locked.join(", ").replace(/_/g, " ")));
+    box.appendChild(el("p", "muted", "The coach loads this brief automatically when you call this prospect again (matched by the HubSpot record or company name)."));
+    var acts = el("div", "bd-actions");
+    var of = el("button", "btn small", "Open prospect folder"); of.type = "button";
+    of.addEventListener("click", function () { send("pr_open_folder", { slug: b.slug }); });
+    acts.appendChild(of); box.appendChild(acts);
+    main.appendChild(box);
+  }
+  function wirePr() {
+    $("prSearch").addEventListener("input", renderPrList);
+    $("prFolder").addEventListener("click", function () { send("pr_open_folder", {}); });
+    $("sumReview").addEventListener("click", function () {
+      setView("prospects"); if (prPendingCall) send("pr_open", { call: prPendingCall });
+    });
+  }
+
+  // ------------------------------------------------------------ Library
+  var libState = { units: [] };
+  function renderLib(d) {
+    libState = d;
+    var c = d.counts || {};
+    $("libMeta").textContent = (c.approved || 0) + " approved · " + (c.draft || 0) + " draft · " + (c.retired || 0) + " retired" +
+      (c.bad ? " · " + c.bad + " need fixing" : "") + (d.built_at ? " · index built " + d.built_at : " · index not built");
+    var q = ($("libSearch").value || "").toLowerCase(), f = $("libFilter").value, box = $("libList"); box.innerHTML = "";
+    var list = (d.units || []).filter(function (u) {
+      var bad = u.errors && u.errors.length;
+      if (f === "bad" ? !bad : (f && u.status !== f)) return false;
+      return !q || (u.id + " " + u.text + " " + (u.triggers || []).join(" ")).toLowerCase().indexOf(q) >= 0;
+    });
+    if (!(d.units || []).length) {
+      box.appendChild(el("p", "muted", "No units yet. Add Markdown files to the library folder (see library/README.md and the examples in library/_examples/), or draft them from a document: python tools/draft_units.py prompts/offer-reference.md"));
+    } else if (!list.length) box.appendChild(el("p", "muted", "No units match."));
+    list.forEach(function (u) {
+      var bad = u.errors && u.errors.length;
+      var card = el("div", "lib-unit " + (bad ? "bad" : u.status));
+      var top = el("div", "top");
+      top.appendChild(el("code", null, u.id));
+      top.appendChild(el("span", "tag " + (u.status === "approved" ? "buy" : u.status === "draft" ? "risk" : ""), u.status));
+      top.appendChild(el("span", "tag", u.type || "?"));
+      card.appendChild(top);
+      card.appendChild(el("div", null, u.text || ""));
+      card.appendChild(el("div", "meta", "Verticals: " + (u.verticals || []).join(", ") + " · Stages: " + (u.stages || []).join(", ") +
+        " · v" + u.version + (u.source_file ? " · from " + u.source_file : "") + " · " + u.path));
+      if ((u.triggers || []).length) card.appendChild(el("div", "meta", "Triggers: " + u.triggers.join(" · ")));
+      if (bad) card.appendChild(el("div", "err", "Needs fixing: " + u.errors.join("; ")));
+      var acts = el("div", "pr-acts");
+      function b(label, status, cls) {
+        var x = el("button", "btn small" + (cls ? " " + cls : ""), label); x.type = "button";
+        x.addEventListener("click", function () { send("lib_status", { id: u.id, status: status }); });
+        acts.appendChild(x);
+      }
+      if (u.status !== "approved" && !bad) b("Approve", "approved", "primary");
+      if (u.status === "approved") b("Back to draft", "draft");
+      if (u.status !== "retired") b("Retire", "retired");
+      if (u.status === "retired") b("Restore as draft", "draft");
+      var ed = el("button", "btn small", "Open file"); ed.type = "button";
+      ed.addEventListener("click", function () { send("lib_open_file", { id: u.id }); }); acts.appendChild(ed);
+      card.appendChild(acts);
+      box.appendChild(card);
+    });
+  }
+  function wireLib() {
+    $("libSearch").addEventListener("input", function () { renderLib(libState); });
+    $("libFilter").addEventListener("change", function () { renderLib(libState); });
+    $("libRebuild").addEventListener("click", function () { send("lib_rebuild"); });
+    $("libFolderBtn").addEventListener("click", function () { send("lib_open_folder"); });
+  }
+
   window.__coachTest = { onEvent: onEvent, setAnsweredAt: function (t) { answeredAt = t; } };   // used by the automated UI check
 })();
 </script>
