@@ -110,6 +110,8 @@ class CallSession:
         self._last_card_text = ""
         self._timeline: list[dict] = []           # cards shown, for the post-call breakdown
         self._last_timeline: dict | None = None
+        self._turns: list[dict] = []
+        self.prospect_brief = ""
         self.discovery_questions = list(get(cfg, "coach.discovery_questions", []) or []) or None
         wt = get(cfg, "metrics.wpm_target", None)
         if isinstance(wt, (list, tuple)) and len(wt) == 2:
@@ -117,6 +119,9 @@ class CallSession:
         self._last_land_nudge = -1e9            # call seconds
         self._last_wrap_guard = -1e9
         self.exit = ExitState()
+        self.library = None                     # approved library units (loaded at start)
+        self.vertical: str | None = None
+        self._vertical_pinned = False
         self._tracker_task: asyncio.Task | None = None
         self._tracker_token = 0
         self._tracker_rerun = False
@@ -196,6 +201,8 @@ class CallSession:
             except Exception:
                 self.focus_steps = []
         self.proposed_notes: list[dict] = []
+        self._load_library()
+        self._load_brief()
         self.store = CallStore(get(self.cfg, "storage.calls_dir", "calls"), self.started_at)
         self.running = True
         self.paused = False
@@ -518,6 +525,12 @@ class CallSession:
         u = Utterance(REP, text, t, 0.0, True, time.monotonic(), typed=True)
         self.transcript.add(u)
         self.typed_notes.append({"t": fmt_clock(t), "text": text})
+        if self.store:
+            try:
+                self.store.log_typed({"timestamp": datetime.now().isoformat(timespec="seconds"),
+                                      "call_time": fmt_clock(t), "stage": self.stage(), "text": text})
+            except OSError as e:
+                log.warning("couldn't log typed note: %s", type(e).__name__)
         self._emit_line(u)
         self.debouncer.note_manual(t)
         self._schedule_tracker(delay=0)
@@ -534,6 +547,83 @@ class CallSession:
         if text:
             self.coach_notes.append({"t": fmt_clock(self.elapsed()), "text": text})
             self.emit("coach_notes", {"pending": self.coach_notes})
+
+    # ------------------------------------------------------------ library (RAG)
+    def _load_library(self) -> None:
+        self.library = None
+        self.vertical = get(self.cfg, "retrieval.vertical", "auto")
+        self.vertical = None if self.vertical in (None, "", "auto") else str(self.vertical).lower()
+        self._vertical_pinned = self.vertical is not None
+        if not get(self.cfg, "retrieval.enabled", True):
+            return
+        try:
+            from .library import Library, build_index, index_is_stale, lib_dir
+            if lib_dir(self.cfg).exists() and index_is_stale(self.cfg):
+                build_index(self.cfg)                 # a unit changed since the last build
+            self.library = Library(self.cfg)
+        except Exception as e:
+            log.warning("library unavailable: %s", e)
+            self.library = None
+        has = bool(self.library and len(self.library))
+        self.engine.library_only = has and bool(get(self.cfg, "retrieval.facts_only_from_library", True))
+        self.emit("library", {"units": len(self.library) if self.library else 0,
+                              "built_at": getattr(self.library, "built_at", "")})
+
+    def _load_brief(self) -> None:
+        """Follow-up call to a known prospect: load the pre-call brief into the coach's context."""
+        self.prospect_brief = ""
+        try:
+            from .prospects import brief, brief_text, find_for_call
+            s = find_for_call(self.cfg, {**self.call_info, "glossary": self.glossary})
+            if s:
+                b = brief(self.cfg, s)
+                self.prospect_brief = brief_text(b)
+                self.emit("brief", b)
+                if b.get("vertical") and not self._vertical_pinned:
+                    v = str(b["vertical"]).lower()
+                    self.vertical = v if v in ("roofing", "remodeling", "pool") else self.vertical
+        except Exception as e:
+            log.info("no pre-call brief: %s", type(e).__name__)
+
+    def _update_vertical(self) -> None:
+        if self._vertical_pinned:
+            return
+        from .library import detect_vertical
+        text = " ".join(u.text for u in self.transcript.finals) + " " + \
+            " ".join(str(v) for v in self.glossary.values() if v)
+        v = detect_vertical(text)
+        if v and v != self.vertical:
+            self.vertical = v
+            self.emit("vertical", {"vertical": v})
+
+    def set_vertical(self, v: str | None) -> None:
+        self.vertical = (v or None)
+        self._vertical_pinned = bool(v)
+        self.emit("vertical", {"vertical": self.vertical, "pinned": self._vertical_pinned})
+
+    def _retrieve(self, req: CoachRequest) -> tuple[list, bool]:
+        """Query = the last finished prospect turn + the two rep turns before it (+ typed text)."""
+        if not self.library or not len(self.library):
+            return [], False
+        finals = [u for u in self.transcript.finals if not u.typed]
+        last_p = next((i for i in range(len(finals) - 1, -1, -1) if finals[i].speaker == PROSPECT), None)
+        parts = []
+        if last_p is not None:
+            reps = [u.text for u in finals[:last_p] if u.speaker == REP][-2:]
+            parts = reps + [finals[last_p].text]
+        if req.reason in ("ask", "hotkey", "suggestion", "land"):
+            parts.append(req.question)
+        query = " ".join(parts)
+        det = req.detection or {}
+        last_text = finals[last_p].text if last_p is not None else ""
+        needs_fact = (det.get("kind") in (OBJECTION, BUYING) or "?" in last_text
+                      or req.reason in ("ask", "hotkey"))
+        try:
+            hits = self.library.search(query, self.stage(), self.vertical)
+        except Exception as e:
+            log.info("retrieval failed: %s", type(e).__name__)
+            hits = []
+        return hits, needs_fact
 
     def _context_block(self, reason: str) -> str:
         """Stage focus, confirmed names, typed ground truth, what's covered, last card."""
@@ -557,6 +647,8 @@ class CallSession:
         else:
             parts.append("No confirmed prospect name yet: don't address the prospect by a name heard in the "
                          "transcript (it may be misheard).")
+        if self.prospect_brief and st != "side":
+            parts.append(self.prospect_brief)
         if getattr(self, "focus_steps", None) and st != "side":
             parts.append("Spencer's current action steps (from his last call breakdown). When a moment fits one, "
                          "nudge him toward it:\n" + "\n".join(f"- {t}" for t in self.focus_steps))
@@ -690,12 +782,17 @@ class CallSession:
         self.store = CallStore(get(self.cfg, "storage.calls_dir", "calls"), self.started_at)
         for rec in self._coaching_log:
             self.store.log_coaching(rec, stamp=False)
+        for n in self.typed_notes:
+            self.store.log_typed({"call_time": n["t"], "text": n["text"]})
         await self._save()
 
     async def _save(self) -> None:
         meta, snap = self._final_meta, self._final_snap
         full = self.transcript.text()
         self.store.write_transcript(full)
+        from .prospects import turns_from
+        self._turns = turns_from(self.transcript)
+        self.store.write_turns(self._turns)
         self.store.write_metrics({"meta": meta, **snap})
         self.emit("summary", {"state": "pending"})
         summary, err = None, None
@@ -715,7 +812,32 @@ class CallSession:
         final_dir = self.store.finalize(keep=True)
         self.emit("summary", {"state": "done" if summary else "error", "summary": summary, "error": err,
                               "meta": meta, "dir": str(final_dir), "name": final_dir.name})
+        await self._run_notetaker(final_dir)
         await self._propose_notes(final_dir)
+
+    async def _run_notetaker(self, call_dir) -> None:
+        """Once, after the call is saved (never during it): extract fields with evidence, match the
+        prospect, and queue the changes for Spencer's review. Nothing is written to a prospect yet."""
+        if not get(self.cfg, "prospects.notetaker", True) or self.engine.client is None or not self._turns:
+            return
+        from . import prospects as pr
+        self.emit("prospect_review", {"state": "pending"})
+        try:
+            fields = pr.load_fields(self.cfg)
+            raw = await self.engine.extract_fields(pr.extraction_prompt(fields, self._turns),
+                                                   pr.extraction_schema(fields))
+            extraction = pr.validate_extraction(raw, self._turns, fields)
+            info = {**self.call_info, "glossary": self.glossary}
+            rec = pr.build_pending(self.cfg, call_dir.name, str(call_dir), self._turns, extraction, info)
+            pr.save_pending(self.cfg, rec)
+            (call_dir / "extraction.json").write_text(
+                json.dumps({"call": call_dir.name, "fields": extraction, "match": rec["match"]}, indent=2,
+                           ensure_ascii=False), encoding="utf-8")
+            self.emit("prospect_review", {"state": "ready", "call": call_dir.name, "match": rec["match"],
+                                          "changes": sum(1 for c in rec["changes"] if c["kind"] != "same")})
+        except Exception as e:
+            log.warning("notetaker failed: %s", type(e).__name__)
+            self.emit("prospect_review", {"state": "error", "error": f"Notetaker: {type(e).__name__}"})
 
     async def _propose_notes(self, call_dir) -> None:
         """After the call only: propose selling-note updates for Spencer to approve."""
@@ -924,6 +1046,7 @@ class CallSession:
                 self._turn_timer.cancel()          # Spencer already answered that turn
 
         if sp == PROSPECT:
+            self._update_vertical()
             lvl = self.exit.hear_prospect(ev.text, ev.start)
             if lvl and self.coaching_on:
                 await self._exit_card(lvl, ev.text, ev.spoke_end_mono)
@@ -1065,8 +1188,15 @@ class CallSession:
         summary = self._running_summary
         if self.joined_after:
             summary = (self.partial_note() + "\n" + summary).strip()
+        hits, needs_fact = self._retrieve(req)
+        lib_ctx = ""
+        if self.library is not None and len(self.library):
+            from .library import context_text
+            lib_ctx = context_text(hits, needs_fact)
+        unit_ids = [h.id for h in hits]
+        ctx = self._context_block(req.reason)
         user = self.engine.build_user_message(summary, self._recent_transcript(), req.prompt,
-                                              self._context_block(req.reason))
+                                              (ctx + "\n\n" + lib_ctx).strip() if lib_ctx else ctx)
         t0 = time.monotonic()
         anchor = req.spoke_end_mono or req.created_mono
         first_card: dict = {}
@@ -1088,7 +1218,7 @@ class CallSession:
                                 "mode": "wrap" if req.reason == "exit" else
                                         "keep_going" if (self.stage_state.momentum == "productive"
                                                          and req.reason == "live" and not self.exit.level()) else "coach",
-                                **parsed,
+                                **parsed, "units": unit_ids,
                                 "latency_s": round(first_card.get("latency", 0), 2) or None})
 
         try:
@@ -1137,6 +1267,9 @@ class CallSession:
             "detection": req.detection,
             "call_time": fmt_clock(self.elapsed()),
             **parsed,
+            "units": unit_ids,
+            "vertical": self.vertical,
+            "leadership_fallback": bool(self.library is not None and len(self.library) and not hits and needs_fact),
             "raw": result["text"],
             "latency_s": round(latency_first, 2),
             "latency_complete_s": round(done - anchor, 2),
@@ -1160,6 +1293,7 @@ class CallSession:
         if self.store:
             self.store.log_coaching(record, stamp=False)
         self.emit("coach", {"state": "done", "question": req.question, "live": req.fast, "mode": mode, **parsed,
+                            "units": unit_ids,
                             "latency_s": record["latency_s"], "latency_complete_s": record["latency_complete_s"],
                             "measured_from": "prospect stopped talking" if req.spoke_end_mono else "your request",
                             "stt_latency_s": (req.detection or {}).get("stt_latency_s"),
