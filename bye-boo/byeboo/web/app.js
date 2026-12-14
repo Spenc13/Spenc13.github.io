@@ -44,8 +44,8 @@
     leads: { crumb: "Leads", title: "Daily call list", sub: "Review Hibu prospects and track your next call.", table: "Master leads", rows: (d) => d.leads },
     hot: { crumb: "Hot Leads", title: "Hot leads", sub: "High or medium Hibu confidence with low estimated traffic.", table: "Priority leads", rows: (d) => d.leads.filter((r) => r.hot),
       front: ["Hibu confidence", "Traffic band", "Traffic estimate", "Google reviews", "Yellow Book USA ads"] },
-    ads: { crumb: "Ads Running", title: "Ads running", sub: "Businesses with a positive Yellow Book USA ad check.", table: "Advertisers", rows: (d) => d.leads.filter((r) => r.ads),
-      front: ["Yellow Book USA ads", "YB ad count", "YB last shown", "Price band"] },
+    ads: { crumb: "Ads Running", title: "Ads running", sub: "Businesses running or that have run Google ads: Yellow Book USA ads or their own.", table: "Advertisers", rows: (d) => d.leads.filter((r) => r.ads),
+      front: ["Yellow Book USA ads", "YB ad count", "YB last shown", "Own ads (any advertiser)", "Own ad count", "Own ads last shown"] },
     review: { crumb: "Scan Review", title: "Scan review", sub: "Approve scan results to add them to your master leads.", table: "Pending approval", rows: (d) => d.pending, review: true,
       front: ["Hibu confidence", "Hibu signals matched", "Yellow Book USA ads", "Google reviews", "Traffic band"] },
     scan: { crumb: "Run Scan" }, settings: { crumb: "Settings" },
@@ -131,6 +131,7 @@
       case "Phones (page order)": return v.split("|").map((p) => p.trim()).filter(Boolean).map(tel).join(", ");
       case "Likely Hibu tracking number": return v ? tel(v) : "";
       case "Hibu confidence": return badge(v);
+      case "Own ads (any advertiser)":
       case "Yellow Book USA ads": return v ? badge(v === "yes" ? "Yes" : "No") : '<span class="muted">unknown</span>';
       case "Traffic band": return badge(v, "traffic");
       case "Call status":
@@ -275,7 +276,7 @@
   const SOURCES = [["search", "Hibu search", "Google & Bing"], ["places", "Every business", "Google Places"]];
   const scanForm = Object.assign({ trades: ["roofer"], cities: "Charlotte, NC", domains: "", other: "", ads: true, per: 60,
     tz: "E", sizes: ["medium", "small"], count: 10, skipScanned: true,
-    source: "search", searches: DEFAULT_SEARCHES.join("\n"), engines: ["google", "bing"] }, JSON.parse(localStorage.getItem("byeboo.scanForm") || "{}"));
+    source: "search", searches: DEFAULT_SEARCHES.join("\n"), engines: ["google", "bing"], ownAds: true }, JSON.parse(localStorage.getItem("byeboo.scanForm") || "{}"));
   if (OLD_SEARCHES.includes(scanForm.searches)) scanForm.searches = DEFAULT_SEARCHES.join("\n");  // earlier default
   const ZONES = [["any", "Any"], ["E", "Eastern"], ["C", "Central"], ["M", "Mountain"], ["P", "Pacific"]];
   const SIZES = [["large", "Large", "200k+"], ["medium", "Medium", "50k–200k"], ["small", "Small towns", "5k–50k"]];
@@ -343,7 +344,10 @@
             <small>Already know a business's website? Paste it here, one per line, and Bye Boo checks just that site for Hibu. No city search needed. Leave it empty to search by trade and city.</small></div>
           <div class="grid2">
             ${search ? "" : `<div class="field"><label for="perCity">Max businesses per city</label><input type="number" id="perCity" min="20" max="60" step="20" value="${scanForm.per}"></div>`}
-            <div class="field"><span class="lbl">Yellow Book ad check</span><label class="checks"><label class="${scanForm.ads ? "on" : ""}"><input type="checkbox" class="cb" id="useAds" ${scanForm.ads ? "checked" : ""}> Check Ads Transparency</label></label></div>
+            <div class="field"><span class="lbl">Ad checks <span class="muted" style="font-weight:500">(Google Ads Transparency)</span></span><div class="checks">
+              <label class="${scanForm.ads ? "on" : ""}"><input type="checkbox" class="cb" id="useAds" ${scanForm.ads ? "checked" : ""}> Yellow Book (Hibu) ads</label>
+              <label class="${scanForm.ownAds ? "on" : ""}"><input type="checkbox" class="cb" id="ownAds" ${scanForm.ownAds ? "checked" : ""}> Business's own ads</label></div>
+              <small>Own ads looks up ads pointing at the website and searches the business name. A name match says "check it is the same business".</small></div>
           </div>
           <p class="muted">${live ? "Results go to Scan Review first. Nothing is written to your Google Sheet until you approve it." : "Sample mode searches a fictional local catalog."}</p>
           <div class="row-actions"><button class="btn primary" data-act="start-scan" ${sc.running ? "disabled" : ""}>${sc.running ? '<span class="spin"></span> Scanning…' : icon("play") + (live ? " Start scan" : " Start sample scan")}</button>
@@ -398,6 +402,8 @@
       <h4>Match evidence</h4>
       ${kv("Hibu Signals Matched", esc(c["Hibu signals matched"]))}
       ${kv("Yellow Book USA ads", esc([c["Yellow Book USA ads"], c["YB ad count"] && `${c["YB ad count"]} ads`, c["YB last shown"] && `last shown ${c["YB last shown"]}`].filter(Boolean).join(" · ") || "unknown"))}
+      ${kv("Own ads", esc([c["Own ads (any advertiser)"], c["Own ad count"] !== undefined && c["Own ad count"] !== "" && `${c["Own ad count"]} ads`, c["Own ads last shown"] && `last shown ${c["Own ads last shown"]}`].filter(Boolean).join(" · ") || "unknown"))}
+      ${c["Advertisers found"] ? kv("Advertisers found", esc(c["Advertisers found"])) : ""}
       ${kv("Google reviews", esc(c["Google reviews"] !== "" ? `${c["Google reviews"]} (${c["Review source"]})` : c["Review flag"]))}
       ${kv("Traffic", esc(`${c["Traffic estimate"]} — ${c["Traffic source"]}`))}
       ${kv("Price band", esc([c["Price band"], c["Price confidence"] && `${c["Price confidence"]} confidence`].filter(Boolean).join(" · ")))}
@@ -485,6 +491,7 @@
     scanForm.cities = $("#cities").value;
     scanForm.domains = $("#domains").value;
     scanForm.ads = $("#useAds").checked;
+    scanForm.ownAds = $("#ownAds").checked;
     if ($("#perCity")) scanForm.per = Number($("#perCity").value) || 60;
     if ($("#searches")) scanForm.searches = $("#searches").value;
     if ($("[data-engine]")) scanForm.engines = $$("[data-engine]").filter((c) => c.checked).map((c) => c.dataset.engine);
@@ -513,7 +520,7 @@
     if (!domains.length && !search && !S.data.connections.places.configured)
       return toast("Google Places isn't connected. Add GOOGLE_PLACES_API_KEY to .env, or scan a list of domains.", 6000);
     try {
-      const j = await api("/api/scan", { trades: search || cities.length ? trades : [], cities, domains, ads: f.ads, per_city: f.per,
+      const j = await api("/api/scan", { trades: search || cities.length ? trades : [], cities, domains, ads: f.ads, own_ads: f.ownAds, per_city: f.per,
         source: f.source, searches, engines: f.engines });
       if (!j.started) return toast(j.message);
       rememberCities(cities);
