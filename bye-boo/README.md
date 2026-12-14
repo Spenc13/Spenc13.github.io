@@ -82,7 +82,7 @@ py -m byeboo write output\discover-YYYYMMDD-HHMMSS.json   # after you review the
 
 `scan`, `search` and `discover` never touch the sheet. They save `output/*.json` and `.csv` for review;
 `write` pushes a reviewed file (Hibu matches only, unless `--include-non-hibu`).
-Add `--no-ads` to skip the Ads Transparency check.
+Add `--no-ads` to skip the Ads Transparency checks.
 
 ## How each field is produced
 
@@ -97,6 +97,11 @@ Add `--no-ads` to skip the Ads Transparency check.
 - **Yellow Book ads**: the Ads Transparency domain page loaded in Playwright, results read once
   loaded; 5–10 s between domains. A CAPTCHA/block stops ad checks for the rest of the run and is
   logged in `logs/byeboo.log`. Kept as its own field (ads ≠ proof of a Hibu client).
+- **Own ads** (switch on Run Scan, on by default): every other advertiser on the same domain page,
+  plus an advertiser-name search for the business name (US advertisers whose name matches after
+  dropping Inc/LLC/punctuation). Matches by name are labelled "check it is the same business".
+  Records yes/no, ad count, first and last shown (any time, so past ads count), and the
+  advertisers found. The price band still uses Yellow Book ads only, as written.
 - **Traffic**: DataForSEO Labs domain overview (estimated monthly organic visits). With no data it
   falls back to a *public-signal estimate* (low/moderate, with reasons) — never a number.
   Bands: low ≤ `TRAFFIC_LOW_MAX` (200), medium ≤ `TRAFFIC_MEDIUM_MAX` (1000).
@@ -108,6 +113,6 @@ Add `--no-ads` to skip the Ads Transparency check.
   "Jane Smith, Owner"). Blank otherwise.
 - **Price band** (`byeboo/pricing.py`): the confirmed rules, applied as written, rule shown in notes.
 - **Sheet**: master `Leads` tab (append), `Hot Leads` (Hibu high/medium + low traffic),
-  `Ads Running` (Yellow Book ads), `Call Tracking` (business, domain, city, phone to call,
+  `Ads Running` (Yellow Book ads or own ads), `Call Tracking` (business, domain, city, phone to call,
   call status, notes, last updated; callbacks first). Dedupe by domain and phone; two businesses sharing a domain or
   phone are merged into one orange row with a merge note.

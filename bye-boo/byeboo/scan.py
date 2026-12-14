@@ -112,14 +112,19 @@ def scan_domain(domain, hint=None, ads_checker=None, deep=True, today=None):
         row["site_age_notes"] = "; ".join([wb["note"]] + hints)
         row["months_on_hibu"] = months if months is not None else ""
 
-    # Yellow Book ads
+    # Ads: Yellow Book USA, and the business's own ads (each can be switched off)
     ad = {"status": "skipped", "yb_present": "", "yb_ad_count": "", "last_shown": "", "first_shown": "", "note": "not checked"}
     if ads_checker is not None:
-        ad = ads_checker.check(domain)
+        ad = ads_checker.check(domain, name=row.get("business_name", ""))
+    yb_on = ads_checker is not None and getattr(ads_checker, "yb", True)
     row.update(
         yb_ads=ad.get("yb_present", ""), yb_ad_count=ad.get("yb_ad_count", ""),
         yb_last_shown=ad.get("last_shown", ""), yb_first_shown=ad.get("first_shown", ""),
-        ads_check_status=ad["status"] + (f" ({ad['note']})" if ad.get("note") else ""),
+        own_ads=ad.get("own_present", ""), own_ad_count=ad.get("own_ad_count", ""),
+        own_last_shown=ad.get("own_last_shown", ""), own_first_shown=ad.get("own_first_shown", ""),
+        own_advertisers=ad.get("own_advertisers", ""),
+        ads_check_status=ad["status"] + (f" ({ad['note']})" if ad.get("note") else "")
+        + ("" if yb_on or ads_checker is None else " (Yellow Book check off)"),
     )
 
     if ad.get("first_shown") and "site_age_notes" in row:
@@ -130,7 +135,8 @@ def scan_domain(domain, hint=None, ads_checker=None, deep=True, today=None):
         m = re.search(r",\s*([^,]+),\s*([A-Z]{2})\s+\d{5}", row["places_address"])
         if m:
             row["city"], row["state"] = m.group(1), m.group(2)
-    row.update(pricing.assign(fp["is_match"], fp["strong_count"], ad["status"], ad.get("yb_present"),
+    row.update(pricing.assign(fp["is_match"], fp["strong_count"], ad["status"] if yb_on else "skipped",
+                              ad.get("yb_present"),
                               sitemap_pages, months))
     return row
 

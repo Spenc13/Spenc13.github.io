@@ -35,7 +35,7 @@ def shape(row, calls):
     return {
         "id": row["domain"], "cells": cells, "merged": bool(row.get("merge_notes")),
         "call_status": c.get("status", "Not called"), "notes": c.get("notes", ""),
-        "hot": _hot(cells), "ads": cells["Yellow Book USA ads"] == "yes",
+        "hot": _hot(cells), "ads": cells["Yellow Book USA ads"] == "yes" or cells["Own ads (any advertiser)"] == "yes",
         "final_url": row.get("final_url", ""),
     }
 
@@ -157,17 +157,19 @@ class ScanJob:
             return {"running": self.running, "lines": list(self.lines), "blocked": self.blocked,
                     "started": self.started, "finished": self.finished, "cancelling": self.cancel_requested}
 
-    def start(self, trades, cities, domains, use_ads, per_city, source="search", searches=None, engines=None):
+    def start(self, trades, cities, domains, use_ads, per_city, source="search", searches=None, engines=None,
+              own_ads=True):
         with self.lock:
             if self.running:
                 return False
             self.running, self.lines, self.blocked, self.cancel_requested = True, [], "", False
             self.started, self.finished = datetime.now().isoformat(timespec="seconds"), ""
         threading.Thread(target=self._run, args=(trades, cities, domains, use_ads, per_city, source,
-                                                         searches, engines), daemon=True).start()
+                                                         searches, engines, own_ads), daemon=True).start()
         return True
 
-    def _run(self, trades, cities, domains, use_ads, per_city, source="search", searches=None, engines=None):
+    def _run(self, trades, cities, domains, use_ads, per_city, source="search", searches=None, engines=None,
+             own_ads=True):
         import concurrent.futures as cf
         from .ads import AdChecker
         from .discover import Cancelled
@@ -215,7 +217,7 @@ class ScanJob:
             for line in scan.fingerprint_report(uniq, quick)[0]:
                 self.log(line)
             self.log(f"{len(hits)} Hibu matches: {', '.join(h[0] for h in hits) or 'none'}")
-            checker = AdChecker() if use_ads and hits else None
+            checker = AdChecker(yb=use_ads, own=own_ads) if (use_ads or own_ads) and hits else None
             try:
                 if checker:
                     checker.__enter__()
@@ -288,7 +290,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/scan":
                 ok = SCAN.start(b.get("trades", []), b.get("cities", []), b.get("domains", []),
                                 b.get("ads", True), int(b.get("per_city", 60)), b.get("source", "search"),
-                                b.get("searches"), b.get("engines"))
+                                b.get("searches"), b.get("engines"), bool(b.get("own_ads", True)))
                 return self._json({"started": ok, "message": "" if ok else "A scan is already running."})
             if path == "/api/scan/cancel":
                 ok = SCAN.cancel()

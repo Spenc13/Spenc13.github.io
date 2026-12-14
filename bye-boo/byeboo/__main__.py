@@ -66,14 +66,14 @@ def _save(rows, tag):
     return jp
 
 
-def _full_scan(items, use_ads):
+def _full_scan(items, use_ads, own_ads=True):
     """items: list of (domain, hint). Ads checks run one at a time (paced); the rest in parallel."""
     from .ads import AdChecker
     rows = []
     with cf.ThreadPoolExecutor(4) as ex:
         base = list(ex.map(lambda it: scan.scan_domain(it[0], it[1], ads_checker=None), items))
     if use_ads:
-        with AdChecker() as ac:
+        with AdChecker(yb=True, own=own_ads) as ac:
             for (d, hint), r in zip(items, base):
                 if r.get("hibu_match") == "yes":
                     r2 = scan.scan_domain(d, hint, ads_checker=_Cached(ac, d))
@@ -91,8 +91,12 @@ class _Cached:
     def __init__(self, ac, d):
         self.ac, self.d = ac, d
 
-    def check(self, domain):
-        return self.ac.check(domain)
+    @property
+    def yb(self):
+        return self.ac.yb
+
+    def check(self, domain, name=""):
+        return self.ac.check(domain, name=name)
 
 
 def _flag_shared_phones(rows):
@@ -158,6 +162,7 @@ def _print_rows(rows):
         print("\n" + "-" * 70)
         for k in ("business_name", "trade", "city", "state", "domain", "owner_name", "phones", "hibu_confidence",
                   "hibu_signals", "hibu_since", "site_age_notes", "yb_ads", "yb_ad_count", "yb_last_shown",
+                  "own_ads", "own_ad_count", "own_last_shown", "own_advertisers",
                   "ads_check_status", "review_count", "review_source", "review_flag", "traffic_value",
                   "traffic_source", "price_band", "price_confidence", "price_rule", "gatekeeper", "seo_notes"):
             if r.get(k) not in (None, ""):

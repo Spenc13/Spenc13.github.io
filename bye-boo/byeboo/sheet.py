@@ -59,6 +59,11 @@ COLUMNS = [
     ("Outdated SEO notes", lambda r: r.get("seo_notes", "")),
     ("Scan date", lambda r: r.get("scan_date", "")),
     ("Duplicate / merge notes", lambda r: ""),
+    # added later: kept at the end so sheets made before keep their column positions
+    ("Own ads (any advertiser)", lambda r: r.get("own_ads", "")),
+    ("Own ad count", lambda r: r.get("own_ad_count", "")),
+    ("Own ads last shown", lambda r: r.get("own_last_shown", "")),
+    ("Advertisers found", lambda r: r.get("own_advertisers", "")),
 ]
 HEAD = [c[0] for c in COLUMNS]
 I = {h: i for i, h in enumerate(HEAD)}
@@ -134,6 +139,9 @@ def write(leads):
     sh, tabs = _open()
     ws = tabs[MASTER]
     values = ws.get_all_values()
+    if values and values[0] and HEAD[: len(values[0])] == values[0] and len(values[0]) < len(HEAD):
+        ws.update(range_name="A1", values=[HEAD])    # sheet made before new columns were added
+        values[0] = HEAD
     if not values or values[0][: len(HEAD)] != HEAD:
         if values and any(values[0]):
             raise SystemExit(f"'{MASTER}' tab has a different header row; refusing to overwrite it.")
@@ -171,7 +179,7 @@ def write(leads):
         ws.append_rows(rows[n_existing:], value_input_option="RAW")
     _color(ws, rows)
     _rebuild(tabs[HOT], rows, lambda r: r[I["Hibu confidence"]] in ("high", "medium") and r[I["Traffic band"]] == "low")
-    _rebuild(tabs[ADS], rows, lambda r: r[I["Yellow Book USA ads"]] == "yes")
+    _rebuild(tabs[ADS], rows, lambda r: r[I["Yellow Book USA ads"]] == "yes" or r[I["Own ads (any advertiser)"]] == "yes")
     ws.freeze(rows=1)
     return f"added {added}, merged {merged}, skipped {len(skipped)} already in sheet {skipped or ''}"
 
