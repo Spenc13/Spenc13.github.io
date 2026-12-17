@@ -215,7 +215,7 @@ def test_quiet_mode_has_no_cards_and_quick_help_is_logged(tmp_path):
     assert [d["kind"] for d in done] == ["tip", "ask", "close"]
     assert done[0]["say"] == "What does a slow month cost you right now?" and len(done[0]["note"].split()) < 12
     assert any(d["state"] == "empty" and d["kind"] == "question" for d in qh)        # close filtered out
-    rows = [json.loads(x) for x in (Path(s.store.dir) / "coach.jsonl").read_text().splitlines()]
+    rows = [json.loads(x) for x in (Path(s.store.dir) / "coach.jsonl").read_text(encoding="utf-8").splitlines()]
     assert [r["kind"] for r in rows] == ["tip", "ask", "question", "close"]
     assert rows[2]["close_filtered"] and all("latency_ms" in r and r["call_time"] for r in rows)
     reqs = [c for c in client.messages.calls if "stream" not in c and "SAY:" in c["messages"][0]["content"]]
@@ -282,7 +282,7 @@ def test_practice_replays_every_breakdown_timestamp_matches_the_transcript(tmp_p
     assert ready, [d for k, d in events if k == "aftercall"]
     call_dir = Path(cfg["storage"]["calls_dir"]) / ready[0]["call"]
     idx, data = DocStore(call_dir, "breakdown").load()
-    turns = {t["id"]: t for t in (json.loads(x) for x in (call_dir / "transcript.jsonl").read_text().splitlines())}
+    turns = {t["id"]: t for t in (json.loads(x) for x in (call_dir / "transcript.jsonl").read_text(encoding="utf-8").splitlines())}
 
     refs = []
     refs += data["result"]["cites"]
@@ -321,7 +321,7 @@ def test_practice_replays_every_breakdown_timestamp_matches_the_transcript(tmp_p
     assert "555" not in body and "@" not in body and "[phone removed]" in body
     assert hs["write"] == {"approved": False, "written": None}
     # Live notes were taken during the call and saved with it (not to a prospect file).
-    notes = json.loads((call_dir / "live_notes.json").read_text())
+    notes = json.loads((call_dir / "live_notes.json").read_text(encoding="utf-8"))
     assert notes["entries"] and all(e["line"] for e in notes["entries"])
     assert not (Path(cfg["prospects"]["dir"])).exists() or not any(Path(cfg["prospects"]["dir"]).glob("*/profile.json"))
 

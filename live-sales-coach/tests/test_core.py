@@ -247,14 +247,14 @@ def test_replay_pipeline_saves_call(tmp_path):
     s = asyncio.run(run())
     call_dir = Path(s.store.dir)
     assert {p.name for p in call_dir.iterdir()} >= {"transcript.txt", "coaching.jsonl", "metrics.json", "live_notes.json"}
-    transcript = (call_dir / "transcript.txt").read_text()
+    transcript = (call_dir / "transcript.txt").read_text(encoding="utf-8")
     assert "Prospect: Seven fifty a month?" in transcript and "Rep: Hi Dana" in transcript
-    coaching = [json.loads(line) for line in (call_dir / "coaching.jsonl").read_text().splitlines()]
+    coaching = [json.loads(line) for line in (call_dir / "coaching.jsonl").read_text(encoding="utf-8").splitlines()]
     assert coaching, "auto triggers should have produced coaching"
     first = coaching[0]
     assert first["reason"] == "auto" and first["say"].startswith("What would one extra kitchen")
     assert first["latency_s"] >= 0 and "timestamp" in first
-    metrics = json.loads((call_dir / "metrics.json").read_text())
+    metrics = json.loads((call_dir / "metrics.json").read_text(encoding="utf-8"))
     assert metrics["objection_count"] >= 2 and metrics["questions"] >= 3
     assert metrics["meta"]["consent_confirmed"] is True
     kinds = {k for k, _ in events}
@@ -342,7 +342,7 @@ def test_store_discard_and_keep(tmp_path):
 
 def test_short_call_is_discarded_then_saved_anyway(tmp_path):
     script = tmp_path / "hangup.txt"
-    script.write_text("Rep: Hey Mike, it's Spencer with Olly Olly.\nProspect: Not interested, thanks.\n")
+    script.write_text("Rep: Hey Mike, it's Spencer with Olly Olly.\nProspect: Not interested, thanks.\n", encoding="utf-8")
     cfg = _cards_cfg()
     cfg["storage"]["calls_dir"] = str(tmp_path / "calls")
     cfg["replay"]["speed"] = 40
@@ -526,7 +526,7 @@ def test_joined_mid_call_is_marked_everywhere(tmp_path):
     contents = [c["messages"][0]["content"] for c in s.engine.client.messages.calls]
     assert any("coaching started about 02:10 into the call" in c for c in contents if "Live coach mode" in c)
     assert any("coaching started about 02:10" in c and "after-call breakdown" in c for c in contents)
-    metrics = json.loads((Path(s.store.dir) / "metrics.json").read_text())
+    metrics = json.loads((Path(s.store.dir) / "metrics.json").read_text(encoding="utf-8"))
     assert metrics["partial_call"] is True and metrics["joined_after_seconds"] == 130
     assert metrics["meta"]["joined_mid_call_after"] == "02:10"
 
@@ -811,7 +811,7 @@ def test_landing_the_plane_end_to_end(tmp_path):
     assert not any("starting to wrap up the call" in t for t in contents)
     assert s.exit.wrapping
     assert any(k == "closing" for k, _ in events)
-    metrics = json.loads((Path(s.store.dir) / "metrics.json").read_text())
+    metrics = json.loads((Path(s.store.dir) / "metrics.json").read_text(encoding="utf-8"))
     assert metrics["outcome"]["outcome"] == "Setting the demo (2 of 3)"
     assert "scores" not in metrics and metrics["meta"]["outcome"]["outcome"]
     breakdown_req = [t for t in contents if "after-call breakdown" in t][0]
@@ -1252,7 +1252,7 @@ def test_prospect_who_has_to_go_gets_a_wrap_card_then_quiet(tmp_path):
         "Rep: Totally get it, when's a better time?\n"
         "Prospect: I said I gotta go man.\n"
         "Rep: No problem.\n"
-        "Prospect: Yeah, and we're not really looking for marketing at all right now anyway.\n")
+        "Prospect: Yeah, and we're not really looking for marketing at all right now anyway.\n", encoding="utf-8")
     cfg = _cards_cfg()
     cfg["storage"]["calls_dir"] = str(tmp_path / "calls")
     cfg["replay"]["speed"] = 40
@@ -1330,17 +1330,17 @@ def test_typed_lines_are_logged_to_typed_jsonl(tmp_path):
         await s.add_typed("He has 3 crews, not 2")
         await asyncio.sleep(0.05)
     asyncio.run(run())
-    rows = [json.loads(l) for l in (Path(s.store.dir) / "typed.jsonl").read_text().splitlines()]
+    rows = [json.loads(l) for l in (Path(s.store.dir) / "typed.jsonl").read_text(encoding="utf-8").splitlines()]
     assert rows[0]["text"] == "He has 3 crews, not 2" and "call_time" in rows[0]
 
 
 def test_selling_notes_move_to_notes_folder(tmp_path, monkeypatch):
     import coach.notes as notes
     monkeypatch.setattr(notes, "APP_DIR", tmp_path)
-    (tmp_path / "spencer-selling-style.md").write_text("# old notes\n- Never price before budget\n")
+    (tmp_path / "spencer-selling-style.md").write_text("# old notes\n- Never price before budget\n", encoding="utf-8")
     cfg = load_config()
     p = notes.style_path(cfg)
-    assert p == tmp_path / "notes" / "spencer-selling-style.md" and "Never price before budget" in p.read_text()
+    assert p == tmp_path / "notes" / "spencer-selling-style.md" and "Never price before budget" in p.read_text(encoding="utf-8")
     assert not (tmp_path / "spencer-selling-style.md").exists()
     assert "Never price before budget" in notes.load_style(cfg)
 
@@ -1418,7 +1418,7 @@ def test_live_card_lists_library_units_and_falls_back_to_leadership(tmp_path):
                       "Prospect: My wife does most days, she's the office manager.\n"
                       "Rep: Sure thing, happy to walk through it with you.\n"
                       "Prospect: Do you guys guarantee a number of leads per month?\n"
-                      "Rep: Good question, let me think about the best way to answer that for you.\n")
+                      "Rep: Good question, let me think about the best way to answer that for you.\n", encoding="utf-8")
     cfg["storage"]["calls_dir"] = str(tmp_path / "calls")
     cfg["replay"]["speed"] = 40
     cfg["live_coach"]["min_gap_seconds"] = 0
@@ -1536,8 +1536,8 @@ def test_notetaker_three_verticals_cite_real_lines(tmp_path):
         ready = [d for k, d in events if k == "prospect_review" and d.get("state") == "ready"]
         assert ready, f"no review queued for {name}"
         call_dir = Path([d for k, d in events if k == "summary" and d.get("state") == "saved"][-1]["dir"])
-        turns = {json.loads(l)["id"]: json.loads(l) for l in (call_dir / "transcript.jsonl").read_text().splitlines()}
-        ex = json.loads((call_dir / "extraction.json").read_text())["fields"]
+        turns = {json.loads(l)["id"]: json.loads(l) for l in (call_dir / "transcript.jsonl").read_text(encoding="utf-8").splitlines()}
+        ex = json.loads((call_dir / "extraction.json").read_text(encoding="utf-8"))["fields"]
         assert "website" not in ex                              # cited a line that doesn't exist: dropped
         assert ex["city"]["weak_evidence"] and ex["city"]["confidence"] <= 0.4   # line doesn't mention Tulsa
         for key, val, phrase in spec:
@@ -1594,7 +1594,7 @@ def test_second_call_conflict_is_never_overwritten(tmp_path):
     assert pr.field_value(prof, "crew_size") == "2 crews"            # Spencer kept the old value
     assert pr.field_value(prof, "services") == ["kitchens", "baths", "bathrooms", "basements"]
     assert len(prof["fields"]["jobs_needed_per_month"]["evidence"]) == 2   # second call added as support
-    log_ = [json.loads(l) for l in (tmp_path / "prospects" / slug_ / "field-log.jsonl").read_text().splitlines()]
+    log_ = [json.loads(l) for l in (tmp_path / "prospects" / slug_ / "field-log.jsonl").read_text(encoding="utf-8").splitlines()]
     assert any(l["field"] == "crew_size" and l["action"] == "rejected" for l in log_)
     assert len(pr.load_calls(cfg, slug_)) == 2
 
@@ -1621,7 +1621,7 @@ def test_locked_field_holds(tmp_path):
     assert c["kind"] == "locked" and c["proposed"] == "5 crews"       # shown as a suggestion only
     pr.apply_review(cfg, rec2, {c["id"]: {"action": "accept"}})        # even an "accept" can't change it
     assert pr.field_value(pr.load_profile(cfg, out["slug"]), "crew_size") == "2 crews"
-    log_ = [json.loads(l) for l in (tmp_path / "prospects" / out["slug"] / "field-log.jsonl").read_text().splitlines()]
+    log_ = [json.loads(l) for l in (tmp_path / "prospects" / out["slug"] / "field-log.jsonl").read_text(encoding="utf-8").splitlines()]
     assert any(l["action"] == "kept_locked" and l["suggested"] == "5 crews" for l in log_)
 
 
@@ -1646,13 +1646,13 @@ def test_revops_record_has_no_phones_or_emails(tmp_path):
     ex = pr.validate_extraction(raw, turns, fields)
     rec = pr.build_pending(cfg, "call-9", "", turns, ex, {"hubspot_record": "contact:4242"})
     out = _review_all(cfg, rec)
-    rr_text = (tmp_path / "prospects" / out["slug"] / "revops_research.json").read_text()
+    rr_text = (tmp_path / "prospects" / out["slug"] / "revops_research.json").read_text(encoding="utf-8")
     rr = json.loads(rr_text)
     assert rr["business_name"] == "Luis Pool Care" and rr["owner_name"] == "Luis"
     assert rr["hubspot_record_id"] == "contact:4242" and rr["hubspot_record_url"].endswith("/123456/record/0-1/4242")
     assert not pr.PHONE.search(rr_text) and not pr.EMAIL.search(rr_text)
     assert "phone" not in json.dumps(list(rr.keys())).lower()
-    summ = json.loads((tmp_path / "prospects" / "rev-ops-summary.json").read_text())
+    summ = json.loads((tmp_path / "prospects" / "rev-ops-summary.json").read_text(encoding="utf-8"))
     assert summ["prospects"] == 1 and summ["by_vertical"] == {"Pool": 1} and summ["by_city"] == {"Tulsa": 1}
     assert summ["by_objection"] == {"Burned By Past Agency": 1} and summ["by_outcome_all_calls"] == {"Follow-up set": 1}
     assert out["hubspot"]["sent"] is False                            # hook stays off
