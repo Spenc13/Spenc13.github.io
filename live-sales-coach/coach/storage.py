@@ -54,6 +54,14 @@ class CallStore:
         self._coaching.write(json.dumps(record, ensure_ascii=False) + "\n")
         self._coaching.flush()
 
+    def log_coach(self, record: dict) -> None:
+        """coach.jsonl: one row per Quick Help request (kind, reply, latency)."""
+        with open(self.dir / "coach.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    def write_json(self, name: str, data) -> None:
+        (self.dir / name).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
     def write_turns(self, turns: list[dict]) -> None:
         """transcript.jsonl: numbered turns (T0001...) the notetaker cites as evidence."""
         with open(self.dir / "transcript.jsonl", "w", encoding="utf-8") as f:
@@ -67,48 +75,6 @@ class CallStore:
 
     def write_metrics(self, metrics: dict) -> None:
         (self.dir / "metrics.json").write_text(json.dumps(metrics, indent=2, default=str), encoding="utf-8")
-
-    def write_summary(self, summary: dict | None, meta: dict, error: str | None = None) -> None:
-        lines = [f"# Call summary: {meta.get('title', 'Call')}", ""]
-        lines.append(f"- Date: {meta.get('started', '')}")
-        lines.append(f"- Length: {meta.get('length', '')}")
-        lines.append(f"- Mode: {meta.get('mode', '')}")
-        lines.append(f"- Overall score: {meta.get('overall', '–')}")
-        out = meta.get("outcome") or {}
-        if out.get("outcome"):
-            lines.append(f"- Outcome: {out['outcome']}")
-            for item in (out.get("items") or {}).values():
-                if item.get("path") == out.get("path"):
-                    mark = "x" if item.get("done") else " "
-                    det = f" ({item['detail']})" if item.get("detail") else ""
-                    lines.append(f"  - [{mark}] {item.get('label', '')}{det}")
-        lines.append("")
-        if summary:
-            if summary.get("overview"):
-                lines += [summary["overview"], ""]
-            for title, key in (("Key wins", "key_wins"), ("Missed opportunities", "missed_opportunities"),
-                               ("Next steps", "next_steps")):
-                lines.append(f"## {title}")
-                lines += [f"- {x}" for x in summary.get(key) or []] or ["- (none)"]
-                lines.append("")
-            turns = summary.get("turning_points") or []
-            if turns:
-                lines.append("## Turning points")
-                for tp in turns:
-                    mark = "Worked" if tp.get("worked") else "Didn't work"
-                    lines.append(f"- [{str(tp.get('time', '')).strip('[]')}] {tp.get('what_happened', '')}: "
-                                 f"**{mark}.** {tp.get('why', '')}")
-                lines.append("")
-            moments = summary.get("missed_moments") or []
-            if moments:
-                lines.append("## Specific moments to fix")
-                for m in moments:
-                    lines.append(f"- [{str(m.get('time', '')).strip('[]')}] \u201c{m.get('quote', '')}\u201d: "
-                                 f"{m.get('missed', '')}. Try: \u201c{m.get('better_line', '')}\u201d")
-                lines.append("")
-        else:
-            lines.append(f"Summary unavailable: {error or 'unknown error'}")
-        (self.dir / "summary.md").write_text("\n".join(lines), encoding="utf-8")
 
     def close(self) -> None:
         if not self._coaching.closed:
@@ -138,7 +104,7 @@ def _read_json(path: Path) -> dict:
 
 
 def list_calls(calls_dir: str = "calls", limit: int = 200) -> list[dict]:
-    """Newest first: name, title, start time, length, overall score, objections, questions."""
+    """Newest first: name, title, start time, length, objections, questions."""
     root = calls_root(calls_dir)
     if not root.exists():
         return []
@@ -153,14 +119,29 @@ def list_calls(calls_dir: str = "calls", limit: int = 200) -> list[dict]:
             "started": meta.get("started") or d.name,
             "length": meta.get("length") or "",
             "mode": meta.get("mode") or "",
-            "overall": m.get("overall"),
             "objections": m.get("objection_count"),
             "questions": m.get("questions"),
-            "has_summary": (d / "summary.md").exists(),
+            "has_summary": (d / "breakdown.json").exists(),
             "outcome": ((meta.get("outcome") or {}).get("outcome")),
             "landed": bool((meta.get("outcome") or {}).get("complete")),
         })
     return out
+
+
+def _breakdown_md(d: Path) -> str:
+    """The current breakdown version as Markdown, marked as a draft until approved."""
+    try:
+        from .aftercall import to_markdown
+        from .versions import DocStore
+        store = DocStore(d, "breakdown")
+        if not store.exists():
+            return ""
+        idx, data = store.load()
+        meta = next((v for v in idx["versions"] if v["id"] == idx["current"]), {})
+        head = "" if meta.get("approved") else "_Draft: not reviewed yet (Breakdowns tab)._\n\n"
+        return head + to_markdown(data)
+    except (OSError, ValueError, KeyError):
+        return ""
 
 
 def load_call(calls_dir: str, name: str) -> dict | None:
@@ -185,9 +166,10 @@ def load_call(calls_dir: str, name: str) -> dict | None:
     return {
         "name": d.name,
         "path": str(d),
-        "summary_md": text("summary.md"),
+        "summary_md": _breakdown_md(d) or text("summary.md"),
+        "quick_help": [json.loads(x) for x in text("coach.jsonl").splitlines() if x.strip().startswith("{")],
         "transcript": text("transcript.txt"),
-        "metrics": {k: metrics.get(k) for k in ("meta", "scores", "score_details", "overall", "rep_share_pct",
-                                                 "rep_wpm", "questions", "objection_count", "recommendations")},
+        "metrics": {k: metrics.get(k) for k in ("meta", "rep_share_pct", "prospect_share_pct", "rep_wpm",
+                                                 "questions", "open_questions", "objection_count")},
         "coaching": coaching,
     }

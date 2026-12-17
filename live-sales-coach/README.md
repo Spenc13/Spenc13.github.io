@@ -1,11 +1,13 @@
 # Live Sales Coach
 
-A desktop app for Olly Olly sales calls. It listens to a live call (Google Meet, or a softphone or dialer on your PC), transcribes both sides, and shows coaching on your second monitor while you talk: what to say next, which tactic it is, and what to watch out for. It scores the call as it goes and writes a summary when you hang up.
+A desktop app for Olly Olly sales calls. It listens to a live call (Google Meet, or a softphone or dialer on your PC), transcribes both sides, and stays quiet during the call: it shows a **Listening** status, a **live notes** panel, and four **Quick Help** buttons you press when you want a line. When you hang up it writes an **after-call breakdown** that you review, edit, and approve before anything is saved or shared.
 
 - **Shell:** Python + PySide6 (QtWebEngine), showing `web/live-call-coach.html`
 - **Speech-to-text:** Deepgram streaming. Your mic is labeled **Rep** and the call audio is labeled **Prospect**.
 - **Coach:** Claude (Anthropic Messages API), using your coach instructions, playbook, and offer reference, with prompt caching
-- **Saved locally:** `calls/YYYY-MM-DD_HH-MM/` with `transcript.txt`, `coaching.jsonl`, `metrics.json`, `summary.md`
+- **Saved locally:** `calls/YYYY-MM-DD_HH-MM/` with `transcript.txt`, `transcript.jsonl`, `coach.jsonl` (Quick Help requests), `metrics.json`, `live_notes.json`, and the breakdown versions (`breakdown.json`, `breakdown_v1.json`, ...)
+- **External destinations (both off until you connect them):** Google Drive (approved breakdowns, Word + PDF) and HubSpot (one short call summary per call, written only after you approve it)
+- **No grades, no overall score, no targets, no playbook check.** Every claim in a breakdown cites a transcript time.
 
 ---
 
@@ -27,7 +29,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-This installs PySide6, the Anthropic SDK, websockets, sounddevice, PyAudioWPatch (WASAPI loopback), and pynput (global hotkey).
+This installs PySide6, the Anthropic SDK, websockets, sounddevice, PyAudioWPatch (WASAPI loopback), pynput (global hotkey), python-docx and reportlab (Word and PDF breakdowns), and the Google API client (Drive upload).
 
 On macOS, use `source .venv/bin/activate` instead. PyAudioWPatch is skipped there automatically.
 
@@ -93,13 +95,12 @@ python main.py
 
 1. Pick **Live call** (or a replay) in the dropdown and press **Start call**.
 2. The **recording notice** appears. Tick "I will tell the prospect this call is recorded" to enable Start, and say the line it shows (a shorter mid-call version appears if you're joining partway through). **If your dialer already announces recording on every call,** also tick **"Don't ask again."** From then on, Start begins right away, and with the dialer link coaching **starts by itself when the prospect picks up**. Turn the prompt back on in **Call menu → Ask before each recording** (or set `recording.consent_mode` in `config.yaml`). Each call's `metrics.json` records which applied (`consent_basis`).
-3. Talk. With **Live coach** on (the default, toggled in the header), a new "Say this next" line streams in **every time the prospect finishes talking**. It's written as your exact words, so you can read it out loud. If they keep talking, the coach drops the half-written line and starts over with what they just said. When you say the line, the card dims and shows **✓ You said it**, so a bright card always means a fresh line. With Live coach off, cards appear only on objections and buying signals. You can also:
-   - Type a question in the ask bar and press **Enter**.
+3. Talk. The app stays **quiet**: no coaching cards pop up. The **Listening** pill shows it's hearing the call. When you want help, press one of the **Quick Help** buttons (see below). Turn on **Stage alerts** (next to the stage bar) if you want at most one card each time the call changes stage. You can also:
+   - Type in the bar at the top: what you said, what they said, or what the transcript missed. It's saved as ground truth and never triggers a card.
    - Press **Ctrl+Shift+Space** (Cmd+Shift+Space on Mac) from any app to ask about the last ~20 seconds.
-   - Click a quick prompt: *Ask a deeper question*, *Pause and let them talk*, *Confirm the pain*.
-4. Press **End call**. The app sends the full transcript and metrics to Claude once for the summary, then saves everything to `calls/`.
+4. Press **End call**. The call is saved to `calls/` and the **after-call breakdown** is written automatically. A **Needs review** badge appears on the **Breakdowns** tab.
 
-**Past calls** (header button) lists every saved call, newest first, with its score. Open one to read the summary, scores, coaching cards, transcript, and recommendations, then **Copy summary** (to paste into HubSpot) or **Open folder**. The same two buttons appear in the summary panel when a call ends.
+**Past calls** (header button) lists every saved call, newest first. Open one to read the breakdown (marked *Draft* until you approve it), the stats, the Quick Help requests, and the transcript, or **Open folder**.
 
 **Stay on top** (header checkbox or the View menu) keeps the window above Meet. The window remembers its size and position, so it reopens on your second monitor.
 
@@ -111,45 +112,42 @@ The `extension/` folder has **Olly Coach Bridge**, a small Chrome extension that
 
 Install it from `chrome://extensions` → Developer mode → **Load unpacked** → choose the `extension` folder. Full steps are in [`extension/README.md`](extension/README.md). The header shows **Dialer: linked** when it's working.
 
-### Call stages (v2)
+### Quick Help (during the call)
 
-The coach works out which stage the call is in from the conversation: whether a demo has started, whether you're reviewing a package or screen, and whether a meeting has been agreed. The current stage shows under the header, and **one click pins it** (**Auto** hands it back).
+Four buttons, each returning **one "Say this" line** and a **note under 12 words**, aimed at **under 2 seconds**:
 
-| Stage | What the coach focuses on |
+| Button | What you get |
 |---|---|
-| **Cold / Discovery** | your own **discovery questions** if `prompts/discovery-questions.md` exists (a bank, not a script: it picks whichever fits the moment, uses your wording, fills in the brackets, and makes sure the decision-maker check happens before the presentation); otherwise a built-in blue-collar set (`coach.discovery_questions` in `config.yaml`). No pitching, no scheduling |
-| **Presenting** | checking-for-agreement questions (target **about 25 per presentation**, counted live), recapping their problems in their words, transitions; no discovery questions |
-| **Confirming** | asking for the time **after a one-sentence pain recap in their own words**, the calendar invite, the decision maker and any approval steps (for example, a franchisor sign-off), and the reschedule-notice ask; no pitch content |
-| **Side conversation** | coaching **pauses** ("Side conversation: coaching paused") and resumes when the business topic returns |
+| **Quick Tip** | the single best next line for this moment |
+| **Quick Question** | one discovery question that fits what they just said |
+| **Expand On That** | a line that gets them to say more about their last point (allowed during rapport) |
+| **Question: close** | the only button that may ask for a time or appointment |
+| **Ask Coach** | type a question (for example "how do I answer the contract question?") and press the button or Enter |
 
-**Scheduling prompts only appear in Confirming.** Rapport small talk isn't a side conversation, and the coach never pushes to close during rapport. **Coaching on** turns cards off entirely; the transcript and scores keep running. **Every turn** switches between a line after every finished prospect turn and keyword-only cards.
+- **No surprise closes.** Every button except *Question: close* is told not to suggest scheduling, and a reply that tries anyway is dropped.
+- **No empty or half cards.** If nothing useful comes back, the card says so instead of showing a fragment.
+- **Logged:** each request, its reply, and how long it took go to the call's `coach.jsonl`.
+- Uses your approved library units when they fit. Settings: `quick_help.*` in `config.yaml` (model and how many seconds of transcript it reads).
 
-### Card rules
+### Live notes
 
-- **One question per line.** The coach never stacks two questions in one card, and the app trims any card that tries to down to its first question.
-- **Pain recap before the ask.** Whenever a card asks for a time or appointment, it opens with one sentence recapping the prospect's pain in their own words, then asks, so the reason to show up sticks. This also applies to **✈ Land it** and the Confirming stage.
+The **Live notes** panel fills in as you talk, every ~20 seconds (`live_notes.every_seconds`), using a fast model:
 
-### When you're on a roll
+- Sections: **Business, Marketing today, Pain and goals, Decision and money, Objections, Questions asked** (open and closed counts, counted locally), **Commitments, Moments** (tagged hesitation, buying signal, side conversation, strong interest).
+- **Every entry has a timestamp linked to its transcript line.** Click the time to jump to it.
+- **Edit any entry** during the call (click it), or add your own with the box at the bottom. Edits and your own notes are marked as yours, and the after-call breakdown treats them as yours.
+- **Side conversations are tagged, not written up as business notes.**
+- **Nothing goes into a prospect file during the call.** Notes are saved with the call (`live_notes.json`) and reviewed after it.
 
-The coach judges whether the conversation is **productive** (the prospect is engaged and it's moving forward), **neutral**, or **stalled**:
-- **Productive:** it doesn't redirect you, so you keep your train of thought. Cards turn green with **✓ Keep going**, and give brief encouragement plus **one point to mention**, tied to what the prospect just said (for example: "Great conversation. Mention the review tool, since he said customers check reviews first").
-- **Stalled:** cards go back to helping you move it forward with one clear question.
-- **After the call:** the summary sees every card and whether it said keep going or redirect, plus your typed notes. It adds **Turning points**, the key moments, each with whether it worked and **why**.
+### Call stages
 
-### How cards are timed
+The coach works out which stage the call is in (Cold / Discovery, Presenting, Confirming, Side conversation). The current stage shows under the header, and **one click pins it** (**Auto** hands it back). With **Stage alerts** on, a stage change brings one Quick Tip card for the new stage, never more.
 
-A card is generated only after a **finished prospect turn**: a complete sentence at a pause, or about **1.5 s of silence**. It's never generated on a fragment. While they're still talking, the coaching panel shows **Listening…**. Each request includes:
-- the last 4 minutes of both speakers
-- your last few lines, marked "already covered"
-- the last card it showed you
-- anything you typed
-- the confirmed names
-
-That way it doesn't repeat itself, or ask for something you already did.
+Want the old always-on cards back? Set `coach.quiet_mode: false` (and `coach.live_mode: true` for a line after every prospect turn) in `config.yaml`.
 
 ### Typing during the call
 
-The box at the top is always available. Type **what you said, what they said, what the transcript missed, or a question**. It's treated as **ground truth**, used right away, and logged in the transcript as **"You (typed)"**. Each typed line is also saved to `typed.jsonl` in the call folder, with the call time and stage.
+The box at the top is always available. Type **what you said, what they said, what the transcript missed, or a question**. It's treated as **ground truth**, logged in the transcript as **"You (typed)"**, and used by Quick Help, live notes, and the breakdown. Each typed line is also saved to `typed.jsonl` in the call folder, with the call time and stage.
 
 ### Names (pre-call glossary)
 
@@ -162,20 +160,17 @@ When you call from a HubSpot record, the companion extension reads the contact's
 - **Saved only on approval:** nothing is saved during a call. Approved notes go to `notes/spencer-selling-style.md`, which is kept on this computer (it's gitignored), and load into every future call, separate from the playbook.
 - **The transcript wins:** if a note conflicts with the transcript, it's **flagged** and can't be approved until you edit it. Edited notes are re-checked against the transcript before they're saved.
 
-### Transcript and scoring rules
+### Transcript rules
 
 - **Lines are sorted by audio time,** and consecutive lines from the same speaker merge into one turn.
-- **Backchannels** ("mhmm", "yeah", "right?") aren't turns. They show as a small aside on the other person's line, and don't count toward talk time or trigger cards.
-- **Listening:** target **30–45% you**.
-- **Pacing:** target **170–220 wpm** (change it with `metrics.wpm_target` in `config.yaml`).
-- **Discovery:** counts **real questions** only. Tag questions and fragments don't count, and open questions are weighted more.
-- **Objections:** count as handled when a coach card responded to them.
+- **Backchannels** ("mhmm", "yeah", "right?") aren't turns. They show as a small aside on the other person's line and don't count toward talk time.
+- **Questions:** only **real questions** count. Tag questions and fragments don't. Each is counted as open (what, how, why...) or closed.
+- **Pace meter:** shows your words per minute against **170–220 wpm** (`metrics.wpm_target`). It's a live meter only. Breakdowns and stats report your pace without a target.
 - **The outcome follows one path at a time.**
-- **The summary** lists **specific moments to fix**, with timestamps (missed consequence questions, skipped budget checks).
 
 ### Landing the plane
 
-Every call should end with one outcome. The **Landing the plane** panel is **hidden until you click ✈ Land the plane**. The coach only suggests it after about **3 minutes off the sale** (rapport doesn't count). It tracks the outcome in the background either way, for the score and summary:
+Every call should end with one outcome. The **Landing the plane** panel is **hidden until you click ✈ Land the plane**. The coach only suggests it after about **3 minutes off the sale** (rapport doesn't count). It tracks the outcome in the background either way, for the breakdown:
 
 | Path | What has to happen |
 |---|---|
@@ -188,7 +183,7 @@ How it works:
 - **The coach steers toward the close.** Every suggested line knows what's still missing.
 - **"Before you hang up"** (Confirming stage): if you start saying goodbye ("talk soon", "thanks for your time") with something missing, the coach fires a card with the exact line to close the loop.
 - **✈ Land it** asks for the closing line any time.
-- **Saved with the call:** the outcome sets **Next-step clarity**, appears in `summary.md` with its checklist, and shows as a badge in **Past calls** (for example "✓ Demo set: Thu 2pm"). Missing steps lead the post-call summary's next steps.
+- **Saved with the call:** the outcome feeds the breakdown's result line and follow-up checklist, and shows as a badge in **Past calls** (for example "✓ Demo set: Thu 2pm").
 
 Practice it with `samples/set_demo_practice.txt`, where Spencer forgets the reschedule ask.
 
@@ -212,7 +207,7 @@ If nothing is running yet, **Ctrl+Shift+Space starts coaching from any app** (th
 
 ### Starting partway through a call
 
-You can press **Start call** at any point. If the dialer shows the call was answered more than 15 seconds earlier, the call is marked **Partial call (joined at m:ss)**. The coach and the post-call summary are told the beginning wasn't heard, so a "missing" intro isn't counted against you. The scores are labeled partial, and the caller's number is kept even if you canceled the "They picked up" prompt.
+You can press **Start call** at any point. If the dialer shows the call was answered more than 15 seconds earlier, the call is marked **Partial call (joined at m:ss)**. Quick Help and the breakdown are told the beginning wasn't heard, so a "missing" intro isn't counted against you, and the caller's number is kept even if you canceled the "They picked up" prompt.
 
 ### Which calls are saved
 
@@ -231,30 +226,50 @@ The coach tries to keep good conversations going, but it takes the hint:
 - **They say it again**, repeat that they're not interested, tell you to stop calling, or get upset: a **Wrap it up · Time to end the call** card with one polite line to end the call (no question, no rebuttal). After that the coach stays quiet for the rest of the call.
 - **The appointment is set and you start saying goodbye:** the coach stops. No "one more question". Anything still unticked stays visible in the Landing the plane panel, but it won't push you.
 - **If the prospect re-engages** and starts sharing real detail again, the coach picks back up.
-- **After the call:** the summary doesn't count it against you that you ended a call the prospect wanted to end.
+- **After the call:** the breakdown doesn't count it against you that you ended a call the prospect wanted to end.
 
-### Call breakdown (review past calls, get action steps)
+### After-call breakdown (the main product)
 
-Click **Call breakdown** at the top (next to **Live coach**) to review calls after the fact.
+When a call ends, the breakdown is written automatically. **Nothing is saved to a prospect file, Drive, or HubSpot until you review and approve it.** Open it in the **Breakdowns** tab.
 
-1. **Rep:** the name at the top (defaults to `rep_name`). Each rep gets their own action plan, so teammates can use the same app.
-2. **Add calls**, one or several:
-   - **+ Add recordings or transcripts**: MP3, M4A, WAV, AAC, OGG, WEBM, FLAC, MP4, or a `.txt`/`.md` transcript (`Name: what they said` per line, or this app's `[mm:ss] Rep: ...` format). Recordings are transcribed by Deepgram with speaker separation.
-   - **+ From Past calls**: any saved call.
-   - Check **Which speaker is the rep?** on each call. The coach guesses, and you can change it.
-3. **Break down calls.** For each call you get **What worked** (solid intros, great questions, a time locked in, who'll be on the demo confirmed...) and **What to improve**, each with the timestamp, your exact words, and what to try instead.
-4. **Add your take.** Under every improvement there's a box to explain why you said what you said, or what you think would have worked better. Use **Your thoughts on these calls** for anything else. The coach reads all of it. It accepts good reasons and pushes back when the original advice still holds.
-5. **Finish: get my action steps.** You get 3 to 5 steps for your next calls, each with why it matters, how to practice it, and what success looks like, plus any areas that need real training.
+**Sections, in this order:**
+1. **Result** in one line: stage reached, whether a next step was agreed, and the biggest reason.
+2. **Timeline:** opening, discovery, pain, presentation, objections, close, each with its time range, what happened, and a rating (*worked / mixed / did not work*) with the reason.
+3. **Key moments** (5 to 8): timestamp, the exact quote, and what happened next.
+4. **Metrics:** talk ratio, question mix (open and closed), pace, objections handled.
+5. **Follow-up checklist:** promises, what to send, who to contact, what to confirm, and by when.
 
-**It remembers.** The steps are saved to that rep's **Action plan** (right panel). The next time that rep breaks down calls, the coach checks every step first: **improved**, **partly**, **not yet**, or **no chance to use it**.
-- Improved on two breakdowns in a row: the step is marked **Mastered**.
-- "Not yet" two breakdowns in a row: it's flagged **Needs training**, and the coach calls it out so you can get coaching from your manager.
-- "No chance to use it" doesn't count either way.
-- Steps that aren't carried into the new plan are retired. You keep a short history of each step.
+**Evidence rules.** Every claim cites a transcript time. Click a time chip to jump to that line in the transcript under the breakdown. Claims whose citation or quote isn't in the transcript are **dropped**, and the breakdown says how many. No praise without evidence. **No letter grades, no overall score, no targets, no playbook check, no action steps, no practice drills.**
 
-During live calls, the coach also knows your current action steps and nudges you toward them when the moment fits. Turn this off with `breakdown.live_focus: false`.
+**Editing and versions**
+- Click any text to edit it. Every edit is logged with who changed it and when (**Edit history** at the bottom).
+- **Regenerate** never overwrites your edits. If the current version has your edits, the new one is saved **beside it** (`breakdown_v2.json`, ...) and a banner asks which version to keep. Every change re-reads the file first, so an edit made in another window isn't lost.
+- Older versions stay readable in the version menu.
 
-Everything is saved on this computer in `breakdowns/<rep>/` (gitignored): a `breakdown.md` you can read or share, a `breakdown.json`, and the rep's `plan.json`. **Open folder** goes there.
+**Approve and save** does, in order:
+1. Writes **Word (.docx, the editable copy)** and **PDF (the shareable copy)** to `outputs/` in the call folder, both from the same data. If you edited a Word file by hand, it's kept and the new one is saved as `... (2).docx` beside it.
+2. Records the rep's stats for **Trends**.
+3. Writes the **HubSpot call summary**, only if HubSpot writing is turned on *and* you ticked **Write the summary to HubSpot**.
+4. Uploads both files to **Google Drive** (rep folder + manager master folder), if Drive is connected.
+
+**Uploaded calls:** **+ Recording or transcript** takes an MP3, M4A, WAV, MP4, or a `.txt`/`.md` transcript and runs it through the same breakdown and review.
+
+### HubSpot call summary
+
+Shown in the review screen, below the breakdown, and editable like the rest. It holds: the **next step** (what, date, time, format); deadline or timing pressure; the **decision-maker and approvals** (and how long approval takes); blockers; open questions to answer before the next call; what to send and by when; open objections with the response used; and the **prospect's goal in their own words**. Phone numbers and emails are removed.
+
+Enter the **HubSpot record** (contact or deal, and its numeric ID) in the review screen. The summary is written as a **note on that record**, only after you approve it. See *Connect HubSpot* below to turn writing on.
+
+### Trends
+
+The **Trends** tab, in this order:
+1. **Key moments by type:** hesitations, buying signals, side conversations, and strong interest per call.
+2. **Prospect progress:** each prospect's stage and commitments across calls, and the days from first call to demo where it applies.
+3. **Rep progression:** one chart per statistic (talk ratio, pace, questions asked, open-ended share, next step agreed, stage reached) with the **baseline** marked.
+
+- **Baseline = each rep's first five recorded calls.** Until a rep has five, the tab says **"Building baseline"** and shows no trend.
+- After that, one short line names which statistics are improving and which aren't, compared only with **that rep's own history**. No targets, no grades, no ranking.
+- Stats are saved per rep in `stats/<rep>.jsonl` (gitignored), one row per approved call.
 
 ### Coaching library (RAG)
 
@@ -313,11 +328,35 @@ The fields are defined in `prospect_fields.yaml`. Add, rename, or remove fields 
 - Each approved review writes `prospects/<slug>/revops_research.json`: business name, owner name, vertical, city, services, the Rev Ops fields, outcomes, and the HubSpot record ID (`contact:123` or `company:123`). If you set `hubspot.portal_id` in `config.yaml`, it also includes a link to the record.
 - **No phone numbers or emails.** They are stripped from every value, and contact keys are dropped before anything is written.
 - `prospects/rev-ops-summary.json` is rebuilt after every approval, with counts by vertical, city, objection, and outcome (all calls, and each prospect's latest outcome).
-- **HubSpot:** `coach/hubspot_hook.py` is a hook for later. It's off (`hubspot.enabled: false`), and even when turned on it doesn't write anything. Nothing is sent to HubSpot.
+- **HubSpot:** Rev Ops records are not sent to HubSpot. The only HubSpot write is the approved call summary (below).
+
+### Connect Google Drive
+
+Approved breakdowns are uploaded as new files through the Drive API with the **drive.file** scope, so the app can only see and change files it created. It never depends on editing files you made by hand.
+
+1. In Google Cloud Console, create a project, enable the **Google Drive API**, and create an **OAuth client ID** of type **Desktop app**.
+2. Download its JSON and save it in this folder as `google-client-secret.json` (gitignored).
+3. In `config.yaml`, set `google_drive.enabled: true`.
+4. Approve a breakdown. The first time, a browser window asks you to allow access. The token is saved to `.google-token.json` (gitignored).
+
+Folder layout (names are set under `google_drive` in `config.yaml`):
+
+```
+Live Sales Coach/
+  Manager - All Breakdowns/        a copy of every rep's breakdowns
+  Spencer Faircloth - Breakdowns/  one folder per rep
+```
+
+### Connect HubSpot
+
+1. In HubSpot: **Settings → Integrations → Private Apps → Create**. Give it the scopes `crm.objects.contacts.write`, `crm.objects.deals.write`, and the read scopes for both.
+2. Put the token in `.env`: `HUBSPOT_TOKEN=...` (never in `config.yaml` or the repo).
+3. In `config.yaml`, set both `hubspot.enabled: true` and `hubspot.write_call_summaries: true`. With either off, nothing is written.
+4. In the review screen, set the record (contact or deal + ID), tick **Write the summary to HubSpot**, and approve.
 
 ## 7. Replay mode (practice without a live call)
 
-Replays run through the same pipeline as a live call: transcript, triggers, coach, scoring, summary, and saving. The dropdown lists the samples, or choose **Replay a file…**
+Replays run through the same pipeline as a live call: transcript, Quick Help, live notes, saving, and the after-call breakdown. The dropdown lists the samples, or choose **Replay a file…**
 
 ```bash
 python main.py --replay samples/roofing_send_me_something.txt
@@ -331,7 +370,7 @@ python main.py --replay samples/remodeler_too_expensive.txt --speed 2
 python main.py --replay samples/pool_burned_by_agency.txt --headless
 ```
 
-`--headless` prints the call and coaching in the terminal with no window. Use it for a quick check of your keys and prompts.
+`--headless` prints the call in the terminal with no window and writes the breakdown draft. Use it for a quick check of your keys and prompts, then review the draft in the app.
 
 | Sample | What it tests |
 |---|---|
@@ -339,50 +378,39 @@ python main.py --replay samples/pool_burned_by_agency.txt --headless
 | `remodeler_too_expensive.txt` | Remodeler says "too expensive," asks for month-to-month, and has to check with her husband |
 | `pool_burned_by_agency.txt` | Pool owner burned by an agency asks for a guarantee, then shows buying signals |
 
-In each sample, Spencer makes realistic mistakes, so you can see whether the coach and the scores catch them.
+In each sample, Spencer makes realistic mistakes, so you can see whether the breakdown catches them, with the right timestamps.
 
 **Your own scripts:** one line per turn, starting `Rep:` or `Prospect:`. Add `[pause 2]` for silence, and `# title: ...` to name the script.
 
 **Recordings:** `--replay mycall.wav` streams a 16-bit WAV to Deepgram in real time. A **stereo** file uses the left channel as Rep and the right as Prospect. A **mono** file uses Deepgram diarization, which assumes the first voice is Rep.
 
-**Live coach cost:** one short request per prospect turn. The prompts are cached, so each costs about a third of a cent on Sonnet 5.5, roughly $0.20 to $0.40 for a 30-minute call. Settings are under `live_coach` and `coach.live_mode` / `coach.live_thinking` in `config.yaml`.
+**Cost per call:** Quick Help requests only when you press a button, live notes about every 20 seconds on Haiku, and two requests after the call (breakdown and HubSpot summary). Prompts are cached.
 
 ## 8. Latency
 
-Every coaching card shows how long it took, measured from **when the prospect stopped talking** to when the first line of the card appeared. That total includes Deepgram's finalization time. The header shows the last value against the **3-second target**, and every card's latency is logged in `coaching.jsonl` (`latency_s`, `latency_complete_s`, `api_seconds`).
-
-Settings that affect speed, in `config.yaml`:
-- `coach.effort: low` (the default) keeps thinking short.
-- `coach.thinking: between_tools` turns extended thinking off on Sonnet 5.5, which is the fastest option. Live coach lines already use it (`coach.live_thinking`).
+Each Quick Help card shows how long it took (target **under 2 seconds**), and `coach.jsonl` logs the time to the first word and to the full reply. To keep it fast:
+- `quick_help.model` can name a faster model (default: `coach.model`).
+- `coach.thinking: between_tools` keeps extended thinking off for these short requests.
 - `stt.endpointing_ms` sets how long Deepgram waits after speech stops before finalizing (default 300 ms).
-- **Prompt caching:** the instructions, playbook, and offer reference are cached after the first request. A card that hit the cache says "prompt cache hit."
+- **Prompt caching:** the instructions, playbook, and offer reference are cached after the first request.
 
-## 9. How scoring works (no fake numbers)
+## 9. What's measured (no grades)
 
-Everything is computed from the transcript as the call goes. A score shows "–" until there's enough of the call to judge, and it's left out of the overall score until then.
-
-| Bar | Computed from |
-|---|---|
-| Discovery | Real questions only (no tag questions or fragments), per 5 minutes outside presenting (target 4), weighted by how many are open (what, how, why) |
-| Listening | Your share of talk time from Deepgram's word timings. 100 inside 30–45%, minus 3 points per % outside |
-| Objection handling | Share of detected objections a coach card responded to (or, with coaching off, that you met with a question or a Voss label within 30 seconds) |
-| Pacing | Your words per minute. 100 inside 170–220 wpm (`metrics.wpm_target`), minus 2 points per wpm outside |
-| Next-step clarity | Asked (55), with a specific day or time (+20), and the prospect agreed (+25). Shows 25 if nothing has been asked by minute 5 |
-
-The objection and buying-signal check is a fast local keyword list in `coach/triggers.py`. It only decides **when** to call the coach. Claude decides **what** to say. Auto triggers are debounced: at most one every 8 seconds, and the same objection type at most once every 45 seconds. Both are configurable.
+All numbers come from the transcript: talk-to-listen ratio (Deepgram word timings), pace (your words per minute), questions (real questions only, split open and closed), objections handled (an objection the breakdown shows you answered, with the turn cited), stage reached, and whether a next step was agreed. There are **no letter grades, no overall score, and no targets** in the breakdown, the Word or PDF files, the HubSpot summary, or Trends.
 
 ## 10. What leaves your computer
 
 - **Deepgram:** audio from your mic and from the call, for transcription.
-- **Anthropic:** the prompt files, a short running summary, and the last 4 minutes of transcript with each coaching request, plus the full transcript once for the post-call summary. Call breakdowns send the uploaded recording to Deepgram and the transcripts, your notes, and your action plan to Anthropic.
-- **The notetaker** sends the call's numbered transcript to Anthropic once, after the call, to propose prospect updates.
-- **Nothing else.** No cloud storage, no sync, and no HubSpot writes. The library search runs on this computer. Calls are saved only in `calls/`, breakdowns in `breakdowns/`, and prospects in `prospects/`. The library content (`library/`) and your selling notes (`notes/`) also stay local. All of these are gitignored. Check your company's policy and your state's recording-consent rules. Some states require every party's consent.
+- **Anthropic:** the prompt files and recent transcript with each Quick Help request; new transcript lines for live notes; the full transcript once after the call for the breakdown and HubSpot summary, and once for the prospect notetaker.
+- **Google Drive** (only when connected): the approved Word and PDF breakdowns.
+- **HubSpot** (only when turned on): one approved call summary per call, as a note on the record you chose.
+- **Nothing else.** The call engine, notes, library, prospects, stats, and breakdown drafts stay on this computer, in gitignored folders. Check your company's policy and your state's recording-consent rules. Some states require every party's consent.
 
 ## 11. When something is down
 
 The header has a status pill for each service.
 - **Speech-to-text down** (bad key, no network): the pill turns red. The app reconnects with backoff, and the other audio side keeps transcribing.
-- **Coach down** (no key, API error, rate limit): the coaching card says so. The transcript, scoring, and saving keep running, and the summary file records that the summary couldn't be written.
+- **Coach down** (no key, API error, rate limit): the Quick Help card says so. The transcript, metrics, and saving keep running. If the breakdown can't be written, the call is still saved and you can press **Regenerate** later.
 - **Refusals:** server-side fallback is on (`coach.server_fallback`), so a declined request is retried on a fallback model automatically.
 
 ## 12. Speech-to-text provider
@@ -394,7 +422,10 @@ Deepgram is built in. The STT layer is pluggable (`coach/stt/`): subclass `Speec
 Settings live in `config.yaml`, and each one is commented there. The main ones:
 - `coach.model`: default `claude-sonnet-5-5`
 - `coach.transcript_window_minutes`: 4
-- `triggers.*`: auto on or off, and the debounce timings
+- `coach.quiet_mode` / `coach.stage_alerts`: quiet on-call mode and the optional stage alert
+- `quick_help.*`, `live_notes.*`, `aftercall.auto`
+- `google_drive.*`, `hubspot.*`, `stats.dir`
+- `triggers.*`: only used when quiet mode is off
 - `hotkey.*`: the key combination, global or window-only, and lookback seconds
 - `audio.*`: devices and backend
 - `window.stay_on_top`
@@ -405,7 +436,7 @@ Settings live in `config.yaml`, and each one is commented there. The main ones:
 pytest -q
 ```
 
-The tests run offline, with no keys or audio. They cover reply parsing, trigger detection and debounce, metric math, the request shape (verbatim instructions, cache breakpoint, fallback), a full text replay that checks all four saved files, library validation and retrieval, the notetaker on all three samples (every field cites real lines), a second-call conflict that is never overwritten, a lock that holds, an unclear match that asks you, the Prospects and Library tab commands, and Rev Ops records with no phone numbers or emails.
+The tests run offline, with no keys or audio. Besides the earlier coverage (parsing, metrics, request shape, replay saving, library, notetaker, second-call conflict, locks, Rev Ops without phone numbers or emails), `tests/test_aftercall.py` covers: quiet mode with no cards, Quick Help logging and the close filter, the stage alert, live notes with transcript links, **three practice replays (roofing, remodel, pool) with every breakdown timestamp checked against the transcript**, edit-then-regenerate keeping the edit, Word and PDF output, the HubSpot write staying off until enabled and approved, Drive folders, rep baselines and trends, and **no grades, targets, or playbook checks in any output**. See [`TEST_PLAN.md`](TEST_PLAN.md) for the manual checks before live use.
 
 ## Troubleshooting
 
@@ -420,6 +451,6 @@ The tests run offline, with no keys or audio. They cover reply parsing, trigger 
   4. **Echo from the prospect's speakerphone** can't be fixed on your side. The echo filter catches most of it.
 - **The other person's lines are missing and the transcript header says "N echo lines hidden":** your mic is also hearing them, usually because they're in the same room during a test. Click **Show all** to turn the echo filter off for that call, or test from separate rooms. Real prospects aren't in your room, so this doesn't happen on real calls. Short replies, and replies that start after you finish talking, are never hidden.
 - **You just plugged in or switched a headset:** use **View → Rescan audio devices** (between calls).
-- **Labels are backwards on a call:** click **⇄ Swap** in the transcript header. It flips past lines, scores, and everything after for that call. If it happens on every call, your two devices are reversed: run `python main.py --list-devices` and set `audio.mic_device` and `audio.loopback_device` explicitly.
+- **Labels are backwards on a call:** click **⇄ Swap** in the transcript header. It flips past lines, stats, and everything after for that call. If it happens on every call, your two devices are reversed: run `python main.py --list-devices` and set `audio.mic_device` and `audio.loopback_device` explicitly.
 - **The hotkey only works when the app has focus:** pynput couldn't register a global hotkey. The pill says "(window only)". On macOS, grant Accessibility permission.
 - **Fonts look different offline:** the page uses Inter from Google Fonts and falls back to Segoe UI.

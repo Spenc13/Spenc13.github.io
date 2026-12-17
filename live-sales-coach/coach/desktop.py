@@ -22,8 +22,8 @@ from .replay import script_title
 from . import review_ui
 from .runner import AsyncRunner
 from .session import CallSession
-from .breakdown import root as breakdown_root, slug as rep_slug
-from .breakdown_controller import BreakdownController
+from .aftercall_ui import AfterCall
+from .engine import CoachEngine
 from .notes import load_style, new_proposal, save_note, style_path
 from .phone_bridge import PhoneBridge
 from .storage import call_path, calls_root, list_calls, load_call
@@ -144,9 +144,9 @@ class MainWindow(QMainWindow):
         # calls ask by default even in "dialer" mode. "announced" = your Meets are
         # recorded by Meet itself (which notifies everyone), so start right away.
         self.meet_consent_mode = "announced" if get(cfg, "recording.meet_consent_mode", "ask") == "announced" else "ask"
-        saved_live = self.settings.value("live_mode")
-        if saved_live is not None:
-            cfg.setdefault("coach", {})["live_mode"] = saved_live in (True, "true")
+        saved_alerts = self.settings.value("stage_alerts")
+        if saved_alerts is not None:
+            cfg.setdefault("coach", {})["stage_alerts"] = saved_alerts in (True, "true")
 
         self.setWindowTitle("Live Sales Coach")
         self.resize(int(get(cfg, "window.width", 1440)), int(get(cfg, "window.height", 960)))
@@ -364,48 +364,47 @@ class MainWindow(QMainWindow):
                 elif not active:
                     self.runner.submit(self.session.end())     # session started by hand
 
-    # ------------------------------------------------------------ call breakdown
+    # ------------------------------------------------------------ breakdowns + trends
     @property
-    def breakdown(self) -> BreakdownController:
-        if getattr(self, "_breakdown", None) is None:
-            self._breakdown = BreakdownController(self.cfg, self.prompts, self.bridge.post, self.runner,
-                                                  keys_status()["anthropic"])
-        return self._breakdown
+    def aftercall(self) -> AfterCall:
+        if getattr(self, "_aftercall", None) is None:
+            def submit(coro, done):
+                fut = self.runner.submit(coro)
+                fut.add_done_callback(lambda f: done(f.exception() or f.result()))
+            self._aftercall = AfterCall(
+                self.cfg, self.bridge.post, submit,
+                lambda: CoachEngine(self.cfg, self.prompts, keys_status()["anthropic"]) if self.prompts else None)
+        return self._aftercall
 
-    def handle_breakdown(self, cmd: str, msg: dict) -> None:
-        b = self.breakdown
-        if cmd == "bd_init":
-            b.publish()
-        elif cmd == "bd_set_rep":
-            b.set_rep(str(msg.get("rep", "")))
-        elif cmd == "bd_add_files":
+    def handle_aftercall(self, cmd: str, msg: dict) -> None:
+        ac = self.aftercall
+        if cmd == "ac_upload":
             paths, _ = QFileDialog.getOpenFileNames(
-                self, "Add calls to break down", str(Path.home()),
+                self, "Break down a recording or transcript", str(Path.home()),
                 "Calls (*.mp3 *.m4a *.wav *.aac *.ogg *.webm *.flac *.mp4 *.txt *.md);;All files (*)")
-            b.add_paths(paths)
-        elif cmd == "bd_past_list":
-            self.bridge.post("bd_past", {"calls": list_calls(self.calls_dir)})
-        elif cmd == "bd_add_past":
-            d = call_path(self.calls_dir, str(msg.get("name", "")))
-            if d is not None:
-                b.add_paths([str(d)])
-        elif cmd == "bd_speaker":
-            b.set_rep_speaker(int(msg.get("id", 0)), str(msg.get("label", "")))
-        elif cmd == "bd_remove":
-            b.remove(int(msg.get("id", 0)))
-        elif cmd == "bd_analyze":
-            b.analyze()
-        elif cmd == "bd_reflect":
-            b.reflect(str(msg.get("key", "")), str(msg.get("text", "")))
-        elif cmd == "bd_finalize":
-            b.finalize()
-        elif cmd == "bd_new":
-            b.reset()
-            b.publish()
-        elif cmd == "bd_open_folder":
-            d = breakdown_root(self.cfg) / rep_slug(b.rep)
-            d.mkdir(parents=True, exist_ok=True)
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(d)))
+            for p in paths:
+                self._ingest(p)
+            return
+        ac.handle(cmd, msg, lambda p: QDesktopServices.openUrl(QUrl.fromLocalFile(str(p))))
+
+    def _ingest(self, path: str) -> None:
+        from .breakdown import load_upload
+        ac = self.aftercall
+        self.bridge.post("toast", {"level": "info", "text": f"Reading {Path(path).name}…"})
+
+        def done(res):
+            if isinstance(res, Exception):
+                self.bridge.post("toast", {"level": "error", "text": f"{Path(path).name}: {res}"})
+                return
+            try:
+                name = ac.ingest_rows(res["rows"], res["rep"], res["title"])
+                ac.regenerate(name)
+                self.bridge.post("ac_list", {"calls": ac.list_calls()})
+            except Exception as e:
+                self.bridge.post("toast", {"level": "error", "text": f"{Path(path).name}: {e}"})
+
+        fut = self.runner.submit(load_upload(Path(path), get(self.cfg, "rep_name", ""), self.cfg))
+        fut.add_done_callback(lambda f: done(f.exception() or f.result()))
 
     # ------------------------------------------------------------ selling notes
     def _all_notes(self) -> dict[int, dict]:
@@ -507,7 +506,8 @@ class MainWindow(QMainWindow):
                 "saved_notes": len([l for l in load_style(self.cfg).splitlines() if l.startswith("- ")]),
                 "consent_mode": self.consent_mode,
                 "meet_consent_mode": self.meet_consent_mode,
-                "live_mode": bool(get(self.cfg, "coach.live_mode", True)),
+                "live_mode": bool(get(self.cfg, "coach.live_mode", False)),
+                "stage_alerts": bool(get(self.cfg, "coach.stage_alerts", False)),
                 "phone_bridge": {"enabled": self.phone_bridge is not None,
                                  "error": self.phone_bridge.error if self.phone_bridge else None,
                                  "linked": self.phone_linked},
@@ -563,8 +563,24 @@ class MainWindow(QMainWindow):
                 self.bridge.post("toast", {"level": "error", "text": "No summary saved for that call."})
         elif cmd == "swap_speakers" and self.session and self.session.running:
             self.runner.call(self.session.swap_speakers)
-        elif cmd.startswith("bd_"):
-            self.handle_breakdown(cmd, msg)
+        elif cmd.startswith(("ac_", "tr_")):
+            self.handle_aftercall(cmd, msg)
+        elif cmd == "quick_help" and self.session and self.session.running:
+            self.runner.submit(self.session.quick_help(str(msg.get("kind", "")), str(msg.get("question") or "")))
+        elif cmd == "note_add" and self.session and self.session.running:
+            ln = msg.get("line")
+            self.runner.call(lambda: self._safe_note(self.session.note_add, str(msg.get("section", "")),
+                                                     str(msg.get("text", "")), int(ln) if ln else None,
+                                                     str(msg.get("tag") or "")))
+        elif cmd == "note_edit" and self.session:
+            self.runner.call(lambda: self._safe_note(self.session.note_edit, str(msg.get("id", "")),
+                                                     msg.get("text"), bool(msg.get("remove"))))
+        elif cmd == "stage_alerts":
+            on = bool(msg.get("on"))
+            self.cfg.setdefault("coach", {})["stage_alerts"] = on
+            self.settings.setValue("stage_alerts", on)
+            if self.session and self.session.running:
+                self.session.stage_alerts = on
         elif cmd.startswith(("pr_", "lib_")):
             review_ui.handle(self.cfg, cmd, msg, self.bridge.post,
                              lambda p: QDesktopServices.openUrl(QUrl.fromLocalFile(str(p))))
@@ -610,6 +626,12 @@ class MainWindow(QMainWindow):
                 self.runner.call(self.session.set_live_mode, on)
         elif cmd == "on_top":
             self.set_on_top(bool(msg.get("on")))
+
+    def _safe_note(self, fn, *args) -> None:
+        try:
+            fn(*args)
+        except (KeyError, ValueError) as e:
+            self.bridge.post("toast", {"level": "error", "text": str(e).strip("'")})
 
     def start_call(self, msg: dict) -> None:
         meet_now = bool(self.pending_call and self.pending_call.get("source") == "meet"

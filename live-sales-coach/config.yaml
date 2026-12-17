@@ -57,9 +57,13 @@ coach:
   effort: low                # low | medium | high
   max_tokens: 2000           # includes any thinking tokens; replies are ~80 words
   server_fallback: true      # retry declined requests on a fallback model (server-side)
-  # Live coach ("parrot" mode): a fresh line to read out loud after every prospect
-  # turn, not only on objections. Toggle it in the app header too.
-  live_mode: true
+  # Quiet on-call mode (default): no automatic coaching cards. Use the Quick Help
+  # buttons when you want a line. Stage alerts: at most one card per stage change,
+  # only if you turn them on (header switch, or here).
+  quiet_mode: true
+  stage_alerts: false
+  # Old "parrot" mode (a card after every prospect turn). Only used with quiet_mode: false.
+  live_mode: false
   live_thinking: between_tools   # fastest: no extended thinking (Sonnet 5.5). Or "adaptive".
   transcript_window_minutes: 4   # last N minutes of transcript sent with each request
   # Discovery questions the coach favors in the Cold / Discovery stage. Edit freely;
@@ -77,7 +81,38 @@ coach:
   post_call_max_tokens: 8000
 
 metrics:
-  wpm_target: [170, 220]     # your speaking pace target (words per minute)
+  wpm_target: [170, 220]     # the live pace meter's band only; never used in breakdowns or statistics
+
+quick_help:
+  # Quick Tip, Quick Question, Expand On That, Ask Coach: one "Say this" line + a short note.
+  model: ""                  # blank = coach.model (fastest settings). Target: under 2 seconds.
+  window_seconds: 120        # how much of the latest transcript each request sees
+
+live_notes:
+  # The live notes panel (Business, Marketing today, Pain and goals, ...), each note linked
+  # to its transcript line. Uses a small, fast model; nothing goes to a prospect file
+  # until the after-call review.
+  enabled: true
+  model: claude-haiku-5-5
+  every_seconds: 20
+
+aftercall:
+  # The after-call breakdown runs automatically when a saved call ends. You review it
+  # (Breakdowns tab) before it's saved as Word/PDF or shared anywhere.
+  auto: true
+
+stats:
+  dir: stats                 # per-rep statistics (local, gitignored). Baseline = first five calls.
+
+google_drive:
+  # Approved breakdowns (Word + PDF) go to the rep's folder, with copies in the manager's
+  # master folder. Uses the narrow "drive.file" permission: the app only sees files it made.
+  enabled: false
+  root_folder: Live Sales Coach
+  master_folder: Manager - All Breakdowns
+  rep_folder: "{rep} - Breakdowns"
+  client_secrets: google-client-secret.json   # OAuth "Desktop app" client (see README); gitignored
+  token_file: .google-token.json               # written after you sign in; gitignored
 
 landing:
   # "Land the plane" is hidden until you click its button. The coach suggests it
@@ -90,11 +125,6 @@ stage:
   # detected from the conversation; pin it from the header with one click.
   check_every_seconds: 20
 
-breakdown:
-  # Call Breakdown tab: uploaded calls, breakdowns, and each rep's action plan.
-  # Stays on this computer (gitignored).
-  dir: breakdowns
-  live_focus: true           # remind the live coach of your current action steps during calls
 
 notes:
   # Approved selling notes (after each call) are saved here and loaded into every
@@ -107,7 +137,7 @@ live_coach:
   turn_end_wait_ms: 1500     # a turn is finished after this much silence (or a complete sentence)
 
 triggers:
-  auto: true
+  auto: false                # automatic objection cards (off in quiet on-call mode)
   min_gap_seconds: 8         # never auto-fire more often than this
   same_kind_cooldown_seconds: 45   # don't repeat the same objection type within this window
 
@@ -174,6 +204,9 @@ prospects:
   notetaker: true
 
 hubspot:
-  # Hook for a future HubSpot sync. OFF: nothing is ever written to HubSpot.
+  # OFF: nothing is ever written to HubSpot. The call summary is still generated and
+  # shown in review. To write it (as a Note on the contact or deal) after you approve:
+  # set both switches to true and put a private-app token in HUBSPOT_TOKEN (.env).
   enabled: false
+  write_call_summaries: false
   portal_id: ""              # optional: your HubSpot portal ID, to build record links in Rev Ops records

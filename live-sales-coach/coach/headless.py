@@ -33,12 +33,18 @@ def run_headless(cfg: dict, replay_path: str, verbose: bool = False) -> int:
             last_coach.update(data)
         elif kind == "health":
             print(f"    -- health: stt={data['stt']['state']} coach={data['coach']['state']} {data['coach']['message']}")
-        elif kind == "summary" and data.get("state") in ("done", "error"):
-            print("\n=== Post-call summary ===")
-            print(json.dumps(data.get("summary") or {"error": data.get("error")}, indent=2))
-            print(f"Saved to {data.get('dir')}")
+        elif kind == "quick_help" and data.get("state") in ("done", "error"):
+            print(f"    ** {data.get('label')}: {data.get('say') or data.get('error')} ({data.get('note', '')})")
+        elif kind == "summary" and data.get("state") == "saved":
+            print(f"\nSaved to {data.get('dir')}")
+        elif kind == "aftercall":
+            if data.get("state") == "ready":
+                print(f"=== After-call breakdown ready for review: {data.get('call')} ({data.get('version')}) ===")
+                print("Open the app's Breakdowns tab to review and approve it.")
+            elif data.get("state") == "error":
+                print(f"    !! breakdown: {data.get('error')}")
         elif kind == "metrics" and verbose:
-            print(f"    .. metrics {data['scores']} overall={data['overall']}")
+            print(f"    .. talk {data.get('rep_share_pct')}% rep, {data.get('rep_wpm')} wpm, {data.get('questions')} questions")
         elif kind == "toast":
             print(f"    -- {data['text']}")
 
@@ -49,8 +55,8 @@ def run_headless(cfg: dict, replay_path: str, verbose: bool = False) -> int:
         await s.wait_ended()
         m = s.metrics.snapshot()
         print("\n=== Metrics ===")
-        print(json.dumps({k: m[k] for k in ("rep_share_pct", "rep_wpm", "questions", "objection_count",
-                                            "scores", "overall", "recommendations")}, indent=2))
+        print(json.dumps({k: m[k] for k in ("rep_share_pct", "rep_wpm", "questions", "objection_count")
+                          if k in m}, indent=2))
 
     asyncio.run(main())
     sys.stdout.flush()

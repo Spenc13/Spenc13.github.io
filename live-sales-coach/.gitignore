@@ -22,6 +22,11 @@ library/*
 
 # Prospect folders and Rev Ops records stay on this computer
 prospects/
+
+# Per-rep statistics, and Google Drive sign-in files
+stats/
+google-client-secret.json
+.google-token.json
 !library/README.md
 !library/_examples/
 
