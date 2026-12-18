@@ -8,3 +8,7 @@ pynput>=1.7             # global hotkey
 sounddevice>=0.4.6      # microphone (and BlackHole on macOS)
 PyAudioWPatch>=0.2.12; sys_platform == "win32"   # WASAPI loopback for prospect audio
 pytest>=8
+python-docx>=1.1        # Word copy of each breakdown
+reportlab>=4.0          # PDF copy of each breakdown
+google-auth-oauthlib>=1.2      # optional: Google Drive upload (google_drive.enabled)
+google-api-python-client>=2.0  # optional: Google Drive upload

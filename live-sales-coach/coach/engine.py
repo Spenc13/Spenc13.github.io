@@ -188,17 +188,21 @@ class CoachEngine:
         blocks[-1]["cache_control"] = {"type": "ephemeral"}     # caches the whole stable prefix
         return blocks
 
-    def _common(self, max_tokens: int, effort: str | None = None, thinking: str | None = None) -> dict:
+    def _common(self, max_tokens: int, effort: str | None = None, thinking: str | None = None,
+                model: str | None = None) -> dict:
+        model = model or self.model
         kw: dict = {
-            "model": self.model,
+            "model": model,
             "max_tokens": max_tokens,
             "system": self.system_blocks(),
             "output_config": {"effort": effort or self.effort},
         }
         mode = thinking or self.thinking
-        # "between_tools" (no extended thinking) exists only on Sonnet 5.5.
-        if mode == "between_tools" and str(self.model).startswith("claude-sonnet-5-5"):
+        # "between_tools" (no extended thinking) exists only on Sonnet 5.5; Haiku 5.5 takes "disabled".
+        if mode == "between_tools" and str(model).startswith("claude-sonnet-5-5"):
             kw["thinking"] = {"type": "between_tools"}
+        elif mode == "between_tools" and str(model).startswith("claude-haiku"):
+            kw["thinking"] = {"type": "disabled"}
         else:
             kw["thinking"] = {"type": "adaptive"}
         return kw
@@ -246,6 +250,35 @@ class CoachEngine:
                 self.use_fallback = False
                 return await self._do_stream(kw, {}, on_text)
             raise
+
+    async def quick_help(self, user_text: str, on_text, model: str | None = None) -> dict:
+        """Quick Help: one short streamed reply (SAY / NOTE), lowest-latency settings."""
+        if self.client is None:
+            raise CoachUnavailable("ANTHROPIC_API_KEY is not set")
+        kw = self._common(400, effort="low", thinking="between_tools", model=model)
+        kw["messages"] = [{"role": "user", "content": user_text}]
+        try:
+            return await self._do_stream(kw, self._extra(), on_text)
+        except TypeError as e:
+            if self.use_fallback and ("fallbacks" in str(e) or "betas" in str(e)):
+                self.use_fallback = False
+                return await self._do_stream(kw, {}, on_text)
+            raise
+
+    async def live_notes(self, prompt: str, schema: dict, model: str | None = None) -> dict:
+        """Live notes panel: a small structured extraction over the newest lines."""
+        if self.client is None:
+            raise CoachUnavailable("ANTHROPIC_API_KEY is not set")
+        kw = self._common(1500, effort="low", thinking="between_tools", model=model)
+        kw["output_config"]["format"] = {"type": "json_schema", "schema": schema}
+        kw["messages"] = [{"role": "user", "content": prompt}]
+        msg = await self._create(kw)
+        if getattr(msg, "stop_reason", None) == "refusal":
+            return {"notes": []}
+        try:
+            return json.loads(self._text_of(msg))
+        except json.JSONDecodeError:
+            return {"notes": []}
 
     async def _do_stream(self, kw: dict, extra: dict, on_text) -> dict:
         text = ""
@@ -321,87 +354,6 @@ class CoachEngine:
         except json.JSONDecodeError:
             return {}
 
-    async def post_call_summary(self, transcript: str, metrics: dict, coaching_count: int,
-                                note: str = "", timeline: list | None = None) -> dict:
-        if self.client is None:
-            raise CoachUnavailable("ANTHROPIC_API_KEY is not set")
-        turning = {
-            "type": "object",
-            "properties": {
-                "time": {"type": "string"},
-                "what_happened": {"type": "string"},
-                "worked": {"type": "boolean"},
-                "why": {"type": "string"},
-            },
-            "required": ["time", "what_happened", "worked", "why"],
-            "additionalProperties": False,
-        }
-        moment = {
-            "type": "object",
-            "properties": {
-                "time": {"type": "string"},
-                "quote": {"type": "string"},
-                "missed": {"type": "string"},
-                "better_line": {"type": "string"},
-            },
-            "required": ["time", "quote", "missed", "better_line"],
-            "additionalProperties": False,
-        }
-        schema = {
-            "type": "object",
-            "properties": {
-                "overview": {"type": "string"},
-                "key_wins": {"type": "array", "items": {"type": "string"}},
-                "missed_opportunities": {"type": "array", "items": {"type": "string"}},
-                "missed_moments": {"type": "array", "items": moment},
-                "turning_points": {"type": "array", "items": turning},
-                "next_steps": {"type": "array", "items": {"type": "string"}},
-            },
-            "required": ["overview", "key_wins", "missed_opportunities", "missed_moments", "turning_points",
-                         "next_steps"],
-            "additionalProperties": False,
-        }
-        kw = self._common(self.post_call_max_tokens, effort="medium")
-        kw["output_config"]["format"] = {"type": "json_schema", "schema": schema}
-        kw["messages"] = [{
-            "role": "user",
-            "content": (
-                "The call has ended. Review it as Spencer's coach.\n\n"
-                + (note + "\n\n" if note else "") +
-                f"Computed call metrics (JSON):\n{json.dumps(metrics, indent=2)}\n\n"
-                f"Coaching cards shown during the call: {coaching_count}\n"
-                + _timeline_text(timeline) + "\n\n"
-                f"Full transcript:\n{transcript or '(empty)'}\n\n"
-                "Return: a 2-sentence overview; 2 to 4 key wins; 2 to 4 missed opportunities "
-                "(cite the moment); missed_moments: up to 5 specific lines from the transcript where Spencer "
-                "should have asked a consequence question or checked budget (or skipped another key step), each "
-                "with its [mm:ss] time, the exact quote, what he missed, and the better line to use; and 2 to 4 "
-                "concrete next steps for Spencer with this prospect. "
-                "turning_points: 3 to 5 key moments (with [mm:ss]) where the call moved forward or stalled: what "
-                "happened, whether it worked, and why. Use the coaching timeline (when the coach said keep going vs "
-                "redirect, and what it suggested) and Spencer's typed notes to explain what he was going for and "
-                "why it landed or didn't. "
-                "Spencer's typed lines (labeled \"Spencer (typed)\") are ground truth. "
-                + SHARED_RULES + "\n"
-                "Judge Spencer by these same rules. Never list as a missed opportunity, missed moment, or "
-                "stalled turning point anything these rules call for, or anything Spencer said by following a "
-                "coach card (marked SPENCER SAID THIS, or clearly matching a card shown just before). Those "
-                "were the coach's call, not his mistake. Don't suggest a better line that contradicts the rules "
-                "(for example, adding a pain recap after every answer). "
-                "Use only facts from the transcript, playbook, and offer reference. "
-                "Do not invent prices, terms, or guarantees."
-            ),
-        }]
-        msg = await self._create(kw)
-        if getattr(msg, "stop_reason", None) == "refusal":
-            raise CoachUnavailable("The summary request was declined")
-        raw = self._text_of(msg)
-        try:
-            return json.loads(raw)
-        except json.JSONDecodeError:
-            return {"overview": raw.strip(), "key_wins": [], "missed_opportunities": [], "missed_moments": [],
-                    "turning_points": [], "next_steps": []}
-
     # ---- post-call notetaker -------------------------------------------------
     async def extract_fields(self, prompt: str, schema: dict) -> dict:
         """Post-call notetaker: one structured extraction (fields + evidence turn IDs + confidence)."""
@@ -421,29 +373,6 @@ class CoachEngine:
             return json.loads(self._text_of(msg))
         except json.JSONDecodeError:
             raise CoachUnavailable("The coach's reply couldn't be read; try again")
-
-    async def breakdown_analyze(self, rep: str, calls: list[dict], steps: list[dict]) -> dict:
-        from .breakdown import ANALYSIS_SCHEMA, analysis_prompt
-        return await self._json_request(analysis_prompt(rep, calls, steps), ANALYSIS_SCHEMA, 16000)
-
-    async def breakdown_finalize(self, rep: str, analysis: dict, reflections: dict, steps: list[dict]) -> dict:
-        from .breakdown import FINAL_SCHEMA, final_prompt
-        return await self._json_request(final_prompt(rep, analysis, reflections, steps), FINAL_SCHEMA, 8000)
-
-    # ---- selling notes (after the call) --------------------------------------
-    NOTE_SCHEMA = {
-        "type": "object",
-        "properties": {
-            "text": {"type": "string"},
-            "source": {"type": "string", "enum": ["transcript", "typed"]},
-            "timestamp": {"type": "string"},
-            "quote": {"type": "string"},
-            "conflicts_with_transcript": {"type": "boolean"},
-            "conflict_reason": {"type": "string"},
-        },
-        "required": ["text", "source", "timestamp", "quote", "conflicts_with_transcript", "conflict_reason"],
-        "additionalProperties": False,
-    }
 
     async def propose_notes(self, transcript: str, typed_rules: list[dict], existing: str) -> list[dict]:
         """Propose updates to Spencer's selling notes, each citing a transcript timestamp."""

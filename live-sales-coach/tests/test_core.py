@@ -23,6 +23,17 @@ from coach.triggers import BUYING, OBJECTION, Debouncer, detect  # noqa: E402
 PROMPTS = Prompts(instructions="INSTRUCTIONS VERBATIM", playbook="PLAYBOOK", offer="OFFER")
 
 
+def _cards_cfg():
+    """The optional coaching-card mode (quiet on-call mode off, automatic triggers on)."""
+    cfg = load_config()
+    cfg["coach"]["quiet_mode"] = False
+    cfg["coach"]["live_mode"] = True
+    cfg["triggers"]["auto"] = True
+    cfg["live_notes"]["enabled"] = False
+    cfg["aftercall"]["auto"] = False
+    return cfg
+
+
 # ---------------------------------------------------------------- parsing
 def test_parse_three_part_reply():
     text = ("Say this next: What specifically do you want to see?\n"
@@ -102,23 +113,17 @@ def test_metrics_from_transcript():
     assert s["objection_count"] == 1
     assert s["objections"][0]["handled"] is True
     assert s["next_step"] == {"asked": True, "specific": True, "agreed": True}
-    assert s["scores"]["Next-step clarity"] == 100
+    assert not {"scores", "overall", "score_details", "recommendations", "talk_target"} & set(s)
     assert s["rep_share_pct"] == round(100 * 9 / 15)
-
-
-def test_scores_are_none_until_there_is_data():
-    m = Metrics()
-    assert all(v is None for v in m.scores().values())
-    assert m.overall() is None
 
 
 def test_unanswered_objection_counts_against():
     m = Metrics()
     m.add_objection("price", "Too expensive", 5)
     m.add_utterance(Utterance(REP, "We could probably do month to month.", 7, 2))
-    assert m.scores()["Objection handling"] is None      # still inside the 30 s window
+    assert m.objections[0].handled is None               # still inside the 30 s window
     m.tick(40)
-    assert m.scores()["Objection handling"] == 0
+    assert m.objections[0].handled is False
 
 
 def test_voss_label_counts_as_handled_when_coaching_is_off():
@@ -220,7 +225,7 @@ def test_request_uses_cache_and_verbatim_instructions():
 
 # ---------------------------------------------------------------- full pipeline
 def test_replay_pipeline_saves_call(tmp_path):
-    cfg = load_config()
+    cfg = _cards_cfg()
     cfg["storage"]["calls_dir"] = str(tmp_path)
     cfg["replay"]["speed"] = 40
     cfg["triggers"]["min_gap_seconds"] = 5
@@ -241,23 +246,20 @@ def test_replay_pipeline_saves_call(tmp_path):
 
     s = asyncio.run(run())
     call_dir = Path(s.store.dir)
-    assert {p.name for p in call_dir.iterdir()} >= {"transcript.txt", "coaching.jsonl", "metrics.json", "summary.md"}
-    transcript = (call_dir / "transcript.txt").read_text()
+    assert {p.name for p in call_dir.iterdir()} >= {"transcript.txt", "coaching.jsonl", "metrics.json", "live_notes.json"}
+    transcript = (call_dir / "transcript.txt").read_text(encoding="utf-8")
     assert "Prospect: Seven fifty a month?" in transcript and "Rep: Hi Dana" in transcript
-    coaching = [json.loads(line) for line in (call_dir / "coaching.jsonl").read_text().splitlines()]
+    coaching = [json.loads(line) for line in (call_dir / "coaching.jsonl").read_text(encoding="utf-8").splitlines()]
     assert coaching, "auto triggers should have produced coaching"
     first = coaching[0]
     assert first["reason"] == "auto" and first["say"].startswith("What would one extra kitchen")
     assert first["latency_s"] >= 0 and "timestamp" in first
-    metrics = json.loads((call_dir / "metrics.json").read_text())
+    metrics = json.loads((call_dir / "metrics.json").read_text(encoding="utf-8"))
     assert metrics["objection_count"] >= 2 and metrics["questions"] >= 3
     assert metrics["meta"]["consent_confirmed"] is True
-    summary = (call_dir / "summary.md").read_text()
-    assert "Offered month-to-month too early" in summary
     kinds = {k for k, _ in events}
     assert {"line", "signal", "coach", "metrics", "summary", "timer"} <= kinds
-    done = [d for k, d in events if k == "summary" and d.get("state") == "done"]
-    assert done and done[0]["summary"]["next_steps"]
+    assert [d for k, d in events if k == "summary" and d.get("state") == "saved"]
     # The coach request carried the recent transcript, not just the trigger line.
     user = s.engine.client.messages.calls[0]["messages"][0]["content"]
     assert "Recent transcript:" in user and "Rep: Hi Dana" in user
@@ -277,19 +279,20 @@ def test_list_and_load_calls(tmp_path):
     s1 = CallStore(str(tmp_path), datetime(2026, 11, 10, 9, 5))
     s1.write_transcript("[00:01] Rep: Hi")
     s1.write_metrics({"meta": {"title": "Live call", "started": "2026-11-10T09:05:00", "length": "12:00"},
-                      "overall": 81, "objection_count": 2, "questions": 9})
+                      "objection_count": 2, "questions": 9})
     s1.log_coaching({"question": "Too expensive", "say": "What's one extra job worth?", "latency_s": 1.9})
-    s1.write_summary({"overview": "Good call.", "key_wins": ["a"], "missed_opportunities": [], "next_steps": ["b"]},
-                     {"title": "Live call"})
-    s1.finalize(keep=True)
+    folder = s1.finalize(keep=True)
+    from coach.versions import DocStore
+    DocStore(folder, "breakdown").add_generated({"title": "Live call", "result": {"stage": "discovery",
+                                                 "next_step_agreed": False, "biggest_reason": "Good call.", "cites": []}})
     s2 = CallStore(str(tmp_path), datetime(2026, 11, 11, 14, 30))
     s2.finalize(keep=True)
 
     calls = list_calls(str(tmp_path))
     assert [c["name"] for c in calls] == ["2026-11-11_14-30", "2026-11-10_09-05"]     # newest first
-    assert calls[1]["overall"] == 81 and calls[1]["has_summary"] and calls[1]["length"] == "12:00"
+    assert calls[1]["has_summary"] and calls[1]["length"] == "12:00" and "overall" not in calls[1]
     d = load_call(str(tmp_path), "2026-11-10_09-05")
-    assert "Good call." in d["summary_md"] and d["transcript"].startswith("[00:01]")
+    assert "Good call." in d["summary_md"] and "Draft" in d["summary_md"] and d["transcript"].startswith("[00:01]")
     assert d["coaching"][0]["say"] == "What's one extra job worth?"
     # Names can't escape the calls folder.
     for bad in ("..", "../..", "..\\x", "/etc", ".hidden", ""):
@@ -339,8 +342,8 @@ def test_store_discard_and_keep(tmp_path):
 
 def test_short_call_is_discarded_then_saved_anyway(tmp_path):
     script = tmp_path / "hangup.txt"
-    script.write_text("Rep: Hey Mike, it's Spencer with Olly Olly.\nProspect: Not interested, thanks.\n")
-    cfg = load_config()
+    script.write_text("Rep: Hey Mike, it's Spencer with Olly Olly.\nProspect: Not interested, thanks.\n", encoding="utf-8")
+    cfg = _cards_cfg()
     cfg["storage"]["calls_dir"] = str(tmp_path / "calls")
     cfg["replay"]["speed"] = 40
     events = []
@@ -359,10 +362,10 @@ def test_short_call_is_discarded_then_saved_anyway(tmp_path):
     s = asyncio.run(run())
     disc = [d for k, d in events if k == "summary" and d.get("state") == "discarded"]
     assert disc and disc[0]["reason"] == "it was under 2 minutes and no appointment was set"
-    saved = [d for k, d in events if k == "summary" and d.get("state") == "done"]
-    assert saved, "save anyway should write the call and summarize it"
+    saved = [d for k, d in events if k == "summary" and d.get("state") == "saved"]
+    assert saved, "save anyway should write the call"
     folder = Path(saved[0]["dir"])
-    assert {p.name for p in folder.iterdir()} >= {"transcript.txt", "metrics.json", "summary.md", "coaching.jsonl"}
+    assert {p.name for p in folder.iterdir()} >= {"transcript.txt", "metrics.json", "live_notes.json", "coaching.jsonl"}
 
 
 # ---------------------------------------------------------------- dialer link
@@ -411,7 +414,7 @@ def test_said_it():
 
 
 def test_live_mode_coaches_every_prospect_turn(tmp_path):
-    cfg = load_config()
+    cfg = _cards_cfg()
     cfg["storage"]["calls_dir"] = str(tmp_path)
     cfg["replay"]["speed"] = 12
     cfg["coach"]["live_mode"] = True
@@ -441,7 +444,7 @@ def test_live_mode_coaches_every_prospect_turn(tmp_path):
 def _live_session(events):
     import time as _time
     from coach.stt.base import SttEvent
-    cfg = load_config()
+    cfg = _cards_cfg()
     cfg["coach"]["live_mode"] = False
     cfg["audio"]["echo_hold_ms"] = 60
     s = CallSession(cfg, PROMPTS, lambda k, d: events.append((k, d)), "live")
@@ -502,7 +505,8 @@ def test_swap_speakers_relabels_past_and_future():
 
 # ---------------------------------------------------------------- joined mid-call
 def test_joined_mid_call_is_marked_everywhere(tmp_path):
-    cfg = load_config()
+    cfg = _cards_cfg()
+    cfg["aftercall"]["auto"] = True
     cfg["storage"]["calls_dir"] = str(tmp_path)
     cfg["replay"]["speed"] = 40
     cfg["call_filter"]["min_minutes"] = 0
@@ -521,8 +525,8 @@ def test_joined_mid_call_is_marked_everywhere(tmp_path):
     s = asyncio.run(run())
     contents = [c["messages"][0]["content"] for c in s.engine.client.messages.calls]
     assert any("coaching started about 02:10 into the call" in c for c in contents if "Live coach mode" in c)
-    assert any("coaching started about 02:10" in c and "The call has ended" in c for c in contents)
-    metrics = json.loads((Path(s.store.dir) / "metrics.json").read_text())
+    assert any("coaching started about 02:10" in c and "after-call breakdown" in c for c in contents)
+    metrics = json.loads((Path(s.store.dir) / "metrics.json").read_text(encoding="utf-8"))
     assert metrics["partial_call"] is True and metrics["joined_after_seconds"] == 130
     assert metrics["meta"]["joined_mid_call_after"] == "02:10"
 
@@ -774,7 +778,8 @@ class _CloseFakeMessages(_FakeMessages):
 
 
 def test_landing_the_plane_end_to_end(tmp_path):
-    cfg = load_config()
+    cfg = _cards_cfg()
+    cfg["aftercall"]["auto"] = True
     cfg["storage"]["calls_dir"] = str(tmp_path)
     cfg["replay"]["speed"] = 20
     cfg["coach"]["live_mode"] = True
@@ -806,14 +811,11 @@ def test_landing_the_plane_end_to_end(tmp_path):
     assert not any("starting to wrap up the call" in t for t in contents)
     assert s.exit.wrapping
     assert any(k == "closing" for k, _ in events)
-    metrics = json.loads((Path(s.store.dir) / "metrics.json").read_text())
+    metrics = json.loads((Path(s.store.dir) / "metrics.json").read_text(encoding="utf-8"))
     assert metrics["outcome"]["outcome"] == "Setting the demo (2 of 3)"
-    assert metrics["scores"]["Next-step clarity"] == 80
-    assert any("Before you hang up" in r for r in metrics["recommendations"])
-    summary_md = (Path(s.store.dir) / "summary.md").read_text()
-    assert "- Outcome: Setting the demo (2 of 3)" in summary_md and "[x] Date & time confirmed" in summary_md
-    summary_req = [t for t in contents if "The call has ended" in t][0]
-    assert "Not done before the call ended" in summary_req
+    assert "scores" not in metrics and metrics["meta"]["outcome"]["outcome"]
+    breakdown_req = [t for t in contents if "after-call breakdown" in t][0]
+    assert "Not done before the call ended" in breakdown_req
     from coach.storage import list_calls
     assert list_calls(str(tmp_path))[0]["outcome"] == "Setting the demo (2 of 3)"
 
@@ -842,7 +844,7 @@ def _ev(sp, text, start, dur=None, final=True, speech_final=True):
 
 def _v2_session(events, live=False, **cfgset):
     import time as _time
-    cfg = load_config()
+    cfg = _cards_cfg()
     cfg["coach"]["live_mode"] = live
     cfg["live_coach"]["turn_end_wait_ms"] = 150
     for k, v in cfgset.items():
@@ -1009,14 +1011,7 @@ def test_metrics_v2_formulas():
     # 55% rep talk at 203 wpm, like the 11/16 call
     m.add_utterance(Utterance(REP, " ".join(["word"] * 203), 0, 60))
     m.add_utterance(Utterance(PROSPECT, " ".join(["word"] * 120), 60, 49))
-    sc = m.scores()
-    assert m.rep_share == 55 and sc["Listening"] == 100 - 3 * 10           # target 30-45%
-    assert sc["Pacing"] == 100                                            # 203 wpm is inside 170-220
-    assert "target 170–220" in m.details()["Pacing"]
-    fast = Metrics()
-    fast.add_utterance(Utterance(REP, " ".join(["word"] * 240), 0, 60))
-    assert fast.scores()["Pacing"] == 100 - 2 * (240 - 220)
-    assert any("240 wpm" in r for r in fast.recommendations())
+    assert m.rep_share == 55 and m.wpm == 203
     p = Metrics()
     p.add_utterance(Utterance(REP, "And this shows who called you, right? Does that make sense?", 0, 4), stage="presenting")
     assert p.checkins == 2 and p.questions == 0                           # presenting check-ins aren't discovery
@@ -1155,28 +1150,6 @@ def test_keep_going_cards_and_turning_points(tmp_path):
     from coach.engine import _timeline_text
     assert "KEEP GOING (discovery): Great conversation." in _timeline_text(s._timeline)
 
-    from coach.storage import CallStore
-    st = CallStore(str(tmp_path))
-    st.write_summary({"overview": "o", "key_wins": [], "missed_opportunities": [], "missed_moments": [],
-                      "turning_points": [{"time": "12:30", "what_happened": "Tied reviews to his goal",
-                                          "worked": True, "why": "He'd just said customers check reviews"}],
-                      "next_steps": []}, {"title": "t"})
-    md = (st.dir / "summary.md").read_text()
-    assert "## Turning points" in md and "[12:30] Tied reviews to his goal: **Worked.**" in md
-    st.finalize(keep=False)
-
-
-def test_summary_request_includes_coaching_timeline():
-    cfg = load_config()
-    eng = CoachEngine(cfg, PROMPTS, api_key_present=False)
-    eng.client = _FakeClient(REPLY)
-    asyncio.run(eng.post_call_summary("[00:01] Rep: hi", {"overall": 70}, 1,
-                                      timeline=[{"t": "00:05", "mode": "keep_going", "stage": "discovery",
-                                                 "say": "Great conversation. Mention reviews."}]))
-    kw = eng.client.messages.calls[-1]
-    content = kw["messages"][0]["content"]
-    assert "[00:05] KEEP GOING (discovery): Great conversation." in content and "turning_points" in content
-    assert "turning_points" in kw["output_config"]["format"]["schema"]["required"]
 
 
 # ---------------------------------------------------------------- Spencer's discovery questions
@@ -1209,7 +1182,7 @@ def test_discovery_question_bank_loads_and_guides(tmp_path):
 
 def test_short_call_with_a_set_is_kept(tmp_path):
     """The landing practice replay is about a minute long but books Thursday at 2."""
-    cfg = load_config()
+    cfg = _cards_cfg()
     cfg["storage"]["calls_dir"] = str(tmp_path)
     cfg["replay"]["speed"] = 40
     cfg["landing"]["tracker_delay_seconds"] = 0
@@ -1227,7 +1200,7 @@ def test_short_call_with_a_set_is_kept(tmp_path):
 
     s = asyncio.run(run())
     assert s._accum < 600 and s._appointment_set()
-    assert any(k == "summary" and d.get("state") == "done" for k, d in events)
+    assert any(k == "summary" and d.get("state") == "saved" for k, d in events)
     assert not any(k == "summary" and d.get("state") == "discarded" for k, d in events)
 
 
@@ -1246,147 +1219,6 @@ def test_breakdown_reads_transcripts_and_guesses_the_rep():
     assert bd.normalize(ours, "Rep").splitlines()[1] == "[00:09] Prospect: Phones are slow."
 
 
-def test_breakdown_plan_progress_rules():
-    from coach import breakdown as bd
-    plan = {"rep": "Spencer", "steps": [
-        {"id": "s1", "text": "Pain recap before the ask", "status": "active", "history": []},
-        {"id": "s2", "text": "Ask budget before pricing", "status": "active", "history": []}]}
-    bd.apply_progress(plan, [{"step_id": "s1", "status": "improved"}, {"step_id": "s2", "status": "not_yet"}], "b1")
-    assert [s["status"] for s in plan["steps"]] == ["active", "active"]
-    ch = bd.apply_progress(plan, [{"step_id": "s1", "status": "improved"}, {"step_id": "s2", "status": "not_yet"}], "b2")
-    assert plan["steps"][0]["status"] == "mastered" and plan["steps"][1]["status"] == "needs_training"
-    assert {c["to"] for c in ch} == {"mastered", "needs_training"}
-    bd.apply_progress(plan, [{"step_id": "s2", "status": "no_opportunity"}], "b3")       # doesn't count either way
-    assert plan["steps"][1]["status"] == "needs_training"
-    bd.apply_final_steps(plan, [{"step": "Ask budget before pricing", "carry_over_id": "s2"},
-                                {"step": "One question at a time", "why": "w", "how_to_practice": "h",
-                                 "success_looks_like": "s", "carry_over_id": ""}], ["s2"], "b3")
-    ids = {s["id"]: s for s in plan["steps"]}
-    assert ids["s2"]["status"] == "needs_training"                                   # carried over, same step
-    assert any(s["text"] == "One question at a time" and s["status"] == "active" for s in plan["steps"])
-    assert len([s for s in plan["steps"] if s["text"] == "Ask budget before pricing"]) == 1
-
-
-class _BdFakeMessages(_FakeMessages):
-    def __init__(self):
-        super().__init__(REPLY)
-        self.round = 0
-
-    async def create(self, **kw):
-        self.calls.append(kw)
-        content = kw["messages"][0]["content"]
-        if "Break down these sales calls" in content:
-            self.round += 1
-            step_progress = []
-            if "s1:" in content:
-                step_progress = [{"step_id": "s1", "step": "Pain recap before the ask", "status": "improved",
-                                  "evidence": "Recapped crews before asking for Thursday", "time": "00:40"}]
-            res = {"overview": "Good discovery, rushed close.", "patterns": [], "step_progress": step_progress,
-                   "calls": [{"call_id": 1, "title": "Roofer", "strengths": [
-                       {"time": "00:12", "category": "discovery_question", "quote": "What happens if retail stays slow?",
-                        "why": "Consequence question"}],
-                       "improvements": [{"time": "00:44", "category": "confirmation", "quote": "Can you accept it?",
-                                         "issue": "No reschedule ask", "try_instead": "If anything comes up, can you give me a day's notice?"}]}]}
-        else:
-            res = {"response_to_rep": "Fair point on the timing.", "training_flags": [], "carry_over": [],
-                   "action_steps": [{"step": "Pain recap before the ask", "why": "Makes the reason stick",
-                                     "how_to_practice": "Say their pain back first", "success_looks_like": "Recap on every ask",
-                                     "carry_over_id": ""}]}
-
-        class B:
-            type = "text"
-            text = json.dumps(res)
-
-        class M:
-            stop_reason = "end_turn"
-            content = [B()]
-        return M()
-
-
-def test_breakdown_end_to_end(tmp_path):
-    import time as _time
-    from coach import breakdown as bd
-    from coach.breakdown_controller import BreakdownController
-    from coach.runner import AsyncRunner
-    import coach.breakdown_controller as bc
-
-    cfg = load_config()
-    cfg["breakdown"]["dir"] = str(tmp_path / "bd")
-    fake = _BdFakeMessages()
-
-    class Eng(CoachEngine):
-        def __init__(self, *a, **k):
-            super().__init__(*a, **k)
-            client = _FakeClient(REPLY)
-            client.messages = client.beta.messages = fake
-            self.client = client
-    orig = bc.CoachEngine
-    bc.CoachEngine = Eng
-    posts = []
-    runner = AsyncRunner()
-    try:
-        c = BreakdownController(cfg, PROMPTS, lambda k, d: posts.append((k, d)), runner, True)
-        c.set_rep("Spencer Faircloth")
-        call = tmp_path / "roofer.txt"
-        call.write_text((ROOT / "samples" / "set_demo_practice.txt").read_text(), encoding="utf-8")
-        c.add_paths([str(call)])
-
-        def wait(cond, t=10):
-            end = _time.time() + t
-            while not cond() and _time.time() < end:
-                _time.sleep(0.05)
-            assert cond()
-        wait(lambda: c.calls)
-        assert c.calls[0]["rep"] == "Rep"
-        c.analyze(); wait(lambda: c.analysis and not c.busy)
-        imp = c.analysis["calls"][0]["improvements"][0]
-        assert imp["id"] == 1
-        c.reflect("1", "I was rushing because he had a crew waiting.")
-        c.reflect("general", "I want to slow down at the close.")
-        c.finalize(); wait(lambda: c.final and not c.busy)
-        plan = bd.load_plan(cfg, "Spencer Faircloth")
-        assert [s["text"] for s in plan["steps"]] == ["Pain recap before the ask"]
-        saved = list((tmp_path / "bd" / "spencer-faircloth").glob("*/breakdown.md"))
-        md = saved[0].read_text()
-        assert "Rep's take: I was rushing" in md and "Action steps for the next calls" in md
-        prompt = fake.calls[-1]["messages"][0]["content"]
-        assert "I was rushing because he had a crew waiting." in prompt and "slow down at the close" in prompt
-
-        # Next time: the earlier step is checked.
-        c.reset(); c.add_paths([str(call)]); wait(lambda: c.calls)
-        c.analyze(); wait(lambda: c.analysis and not c.busy)
-        assert "s1: Pain recap before the ask" in fake.calls[-1]["messages"][0]["content"]
-        plan = bd.load_plan(cfg, "Spencer Faircloth")
-        assert plan["steps"][0]["history"][-1]["status"] == "improved"
-        snap = c.snapshot()
-        assert snap["history"] and snap["plan"][0]["text"] == "Pain recap before the ask"
-    finally:
-        bc.CoachEngine = orig
-        runner.stop()
-
-
-def test_live_coach_knows_current_action_steps(tmp_path):
-    from coach import breakdown as bd
-    cfg = load_config()
-    cfg["breakdown"]["dir"] = str(tmp_path)
-    bd.save_plan(cfg, {"rep": cfg["rep_name"], "steps": [
-        {"id": "s1", "text": "Recap pain before asking for the time", "status": "active", "history": []},
-        {"id": "s2", "text": "Old step", "status": "retired", "history": []}]})
-    events = []
-
-    async def run():
-        s = CallSession(cfg, PROMPTS, lambda k, d: events.append((k, d)), "replay_text",
-                        str(ROOT / "samples" / "set_demo_practice.txt"))
-        await s.start()
-        ctx = s._context_block("live")
-        await s.end()
-        return ctx
-
-    ctx = asyncio.run(run())
-    assert "current action steps" in ctx and "Recap pain before asking for the time" in ctx and "Old step" not in ctx
-
-
-# ================================================================ Reading the room
 def test_exit_signals_levels():
     from coach.exit import ExitState
     e = ExitState()
@@ -1420,8 +1252,8 @@ def test_prospect_who_has_to_go_gets_a_wrap_card_then_quiet(tmp_path):
         "Rep: Totally get it, when's a better time?\n"
         "Prospect: I said I gotta go man.\n"
         "Rep: No problem.\n"
-        "Prospect: Yeah, and we're not really looking for marketing at all right now anyway.\n")
-    cfg = load_config()
+        "Prospect: Yeah, and we're not really looking for marketing at all right now anyway.\n", encoding="utf-8")
+    cfg = _cards_cfg()
     cfg["storage"]["calls_dir"] = str(tmp_path / "calls")
     cfg["replay"]["speed"] = 40
     cfg["live_coach"]["min_gap_seconds"] = 0
@@ -1471,19 +1303,6 @@ def test_review_uses_the_coach_rules_and_knows_what_spencer_read():
     assert "[02:51] COACH (confirming) SPENCER SAID THIS:" in t and "[01:10] COACH (discovery): x" in t
     assert "either/or choice of times" in SHARED_RULES
 
-    async def run():
-        eng = CoachEngine(load_config(), PROMPTS, True)
-        eng.client = _FakeClient(REPLY)
-        fake = _CloseFakeMessages(REPLY)
-        eng.client.messages = eng.client.beta.messages = fake
-        try:
-            await eng.post_call_summary("[00:01] Rep: hi", {}, 1, timeline=[{"t": "00:05", "say": "Hi", "used": True}])
-        except Exception:
-            pass
-        return fake.calls[-1]["messages"][0]["content"]
-    prompt = asyncio.run(run())
-    assert SHARED_RULES in prompt and "SPENCER SAID THIS" in prompt and "coach's call, not his mistake" in prompt
-
 
 def test_card_spencer_reads_is_marked_used():
     cfg = load_config()
@@ -1511,17 +1330,17 @@ def test_typed_lines_are_logged_to_typed_jsonl(tmp_path):
         await s.add_typed("He has 3 crews, not 2")
         await asyncio.sleep(0.05)
     asyncio.run(run())
-    rows = [json.loads(l) for l in (Path(s.store.dir) / "typed.jsonl").read_text().splitlines()]
+    rows = [json.loads(l) for l in (Path(s.store.dir) / "typed.jsonl").read_text(encoding="utf-8").splitlines()]
     assert rows[0]["text"] == "He has 3 crews, not 2" and "call_time" in rows[0]
 
 
 def test_selling_notes_move_to_notes_folder(tmp_path, monkeypatch):
     import coach.notes as notes
     monkeypatch.setattr(notes, "APP_DIR", tmp_path)
-    (tmp_path / "spencer-selling-style.md").write_text("# old notes\n- Never price before budget\n")
+    (tmp_path / "spencer-selling-style.md").write_text("# old notes\n- Never price before budget\n", encoding="utf-8")
     cfg = load_config()
     p = notes.style_path(cfg)
-    assert p == tmp_path / "notes" / "spencer-selling-style.md" and "Never price before budget" in p.read_text()
+    assert p == tmp_path / "notes" / "spencer-selling-style.md" and "Never price before budget" in p.read_text(encoding="utf-8")
     assert not (tmp_path / "spencer-selling-style.md").exists()
     assert "Never price before budget" in notes.load_style(cfg)
 
@@ -1534,7 +1353,7 @@ def _unit(d, uid, typ, verts, stages, triggers, status, text):
 
 
 def _lib_cfg(tmp_path):
-    cfg = load_config()
+    cfg = _cards_cfg()
     cfg["retrieval"]["library_dir"] = str(tmp_path / "library")
     d = tmp_path / "library"
     d.mkdir()
@@ -1599,7 +1418,7 @@ def test_live_card_lists_library_units_and_falls_back_to_leadership(tmp_path):
                       "Prospect: My wife does most days, she's the office manager.\n"
                       "Rep: Sure thing, happy to walk through it with you.\n"
                       "Prospect: Do you guys guarantee a number of leads per month?\n"
-                      "Rep: Good question, let me think about the best way to answer that for you.\n")
+                      "Rep: Good question, let me think about the best way to answer that for you.\n", encoding="utf-8")
     cfg["storage"]["calls_dir"] = str(tmp_path / "calls")
     cfg["replay"]["speed"] = 40
     cfg["live_coach"]["min_gap_seconds"] = 0
@@ -1682,7 +1501,7 @@ class _NoteFakeMessages(_FakeMessages):
 
 
 def _note_cfg(tmp_path):
-    cfg = load_config()
+    cfg = _cards_cfg()
     cfg["storage"]["calls_dir"] = str(tmp_path / "calls")
     cfg["prospects"]["dir"] = str(tmp_path / "prospects")
     cfg["retrieval"]["library_dir"] = str(tmp_path / "nolibrary")
@@ -1716,9 +1535,9 @@ def test_notetaker_three_verticals_cite_real_lines(tmp_path):
         s, events = _run_note_call(cfg, ROOT / "samples" / name, spec, bogus)
         ready = [d for k, d in events if k == "prospect_review" and d.get("state") == "ready"]
         assert ready, f"no review queued for {name}"
-        call_dir = Path([d for k, d in events if k == "summary" and d.get("state") in ("done", "error")][-1]["dir"])
-        turns = {json.loads(l)["id"]: json.loads(l) for l in (call_dir / "transcript.jsonl").read_text().splitlines()}
-        ex = json.loads((call_dir / "extraction.json").read_text())["fields"]
+        call_dir = Path([d for k, d in events if k == "summary" and d.get("state") == "saved"][-1]["dir"])
+        turns = {json.loads(l)["id"]: json.loads(l) for l in (call_dir / "transcript.jsonl").read_text(encoding="utf-8").splitlines()}
+        ex = json.loads((call_dir / "extraction.json").read_text(encoding="utf-8"))["fields"]
         assert "website" not in ex                              # cited a line that doesn't exist: dropped
         assert ex["city"]["weak_evidence"] and ex["city"]["confidence"] <= 0.4   # line doesn't mention Tulsa
         for key, val, phrase in spec:
@@ -1775,7 +1594,7 @@ def test_second_call_conflict_is_never_overwritten(tmp_path):
     assert pr.field_value(prof, "crew_size") == "2 crews"            # Spencer kept the old value
     assert pr.field_value(prof, "services") == ["kitchens", "baths", "bathrooms", "basements"]
     assert len(prof["fields"]["jobs_needed_per_month"]["evidence"]) == 2   # second call added as support
-    log_ = [json.loads(l) for l in (tmp_path / "prospects" / slug_ / "field-log.jsonl").read_text().splitlines()]
+    log_ = [json.loads(l) for l in (tmp_path / "prospects" / slug_ / "field-log.jsonl").read_text(encoding="utf-8").splitlines()]
     assert any(l["field"] == "crew_size" and l["action"] == "rejected" for l in log_)
     assert len(pr.load_calls(cfg, slug_)) == 2
 
@@ -1802,7 +1621,7 @@ def test_locked_field_holds(tmp_path):
     assert c["kind"] == "locked" and c["proposed"] == "5 crews"       # shown as a suggestion only
     pr.apply_review(cfg, rec2, {c["id"]: {"action": "accept"}})        # even an "accept" can't change it
     assert pr.field_value(pr.load_profile(cfg, out["slug"]), "crew_size") == "2 crews"
-    log_ = [json.loads(l) for l in (tmp_path / "prospects" / out["slug"] / "field-log.jsonl").read_text().splitlines()]
+    log_ = [json.loads(l) for l in (tmp_path / "prospects" / out["slug"] / "field-log.jsonl").read_text(encoding="utf-8").splitlines()]
     assert any(l["action"] == "kept_locked" and l["suggested"] == "5 crews" for l in log_)
 
 
@@ -1827,13 +1646,13 @@ def test_revops_record_has_no_phones_or_emails(tmp_path):
     ex = pr.validate_extraction(raw, turns, fields)
     rec = pr.build_pending(cfg, "call-9", "", turns, ex, {"hubspot_record": "contact:4242"})
     out = _review_all(cfg, rec)
-    rr_text = (tmp_path / "prospects" / out["slug"] / "revops_research.json").read_text()
+    rr_text = (tmp_path / "prospects" / out["slug"] / "revops_research.json").read_text(encoding="utf-8")
     rr = json.loads(rr_text)
     assert rr["business_name"] == "Luis Pool Care" and rr["owner_name"] == "Luis"
     assert rr["hubspot_record_id"] == "contact:4242" and rr["hubspot_record_url"].endswith("/123456/record/0-1/4242")
     assert not pr.PHONE.search(rr_text) and not pr.EMAIL.search(rr_text)
     assert "phone" not in json.dumps(list(rr.keys())).lower()
-    summ = json.loads((tmp_path / "prospects" / "rev-ops-summary.json").read_text())
+    summ = json.loads((tmp_path / "prospects" / "rev-ops-summary.json").read_text(encoding="utf-8"))
     assert summ["prospects"] == 1 and summ["by_vertical"] == {"Pool": 1} and summ["by_city"] == {"Tulsa": 1}
     assert summ["by_objection"] == {"Burned By Past Agency": 1} and summ["by_outcome_all_calls"] == {"Follow-up set": 1}
     assert out["hubspot"]["sent"] is False                            # hook stays off

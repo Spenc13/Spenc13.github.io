@@ -30,6 +30,8 @@ from .stage import KEEP_GOING, LABELS as STAGE_LABELS, STAGE_HINT, STALLED, Stag
 from .turns import is_backchannel, is_checkin, is_complete
 from .closing import CLOSE_HINT, WRAP_UP, CloseState
 from .exit import ExitState
+from .livenotes import EXTRACT_SCHEMA as NOTES_SCHEMA, LiveNotes, extraction_prompt as notes_prompt
+from . import quickhelp
 from .storage import CallStore
 from .stt import make_stream
 from .stt.base import SttEvent
@@ -69,9 +71,25 @@ class CallSession:
             float(get(cfg, "triggers.min_gap_seconds", 8)),
             float(get(cfg, "triggers.same_kind_cooldown_seconds", 45)),
         )
-        self.auto = bool(get(cfg, "triggers.auto", True))
+        self.auto = bool(get(cfg, "triggers.auto", False))
         # Live coach: a fresh "say this next" after every prospect turn.
-        self.live_mode = bool(get(cfg, "coach.live_mode", True))
+        self.live_mode = bool(get(cfg, "coach.live_mode", False))
+        # Quiet on-call mode (default): no automatic coaching cards. The rep asks with the
+        # Quick Help buttons; stage alerts (one card per stage change) only if turned on.
+        self.quiet = bool(get(cfg, "coach.quiet_mode", True))
+        self.stage_alerts = bool(get(cfg, "coach.stage_alerts", False))
+        self.live_notes = LiveNotes()
+        self.notes_every = float(get(cfg, "live_notes.every_seconds", 20))
+        self.notes_model = get(cfg, "live_notes.model", None) or None
+        self.notes_enabled = bool(get(cfg, "live_notes.enabled", True))
+        self._notes_task: asyncio.Task | None = None
+        self._notes_upto = 0                      # utterance id of the last line sent for notes
+        self._last_notes_mono = 0.0
+        self._side_ids: set[int] = set()
+        self.qh_model = get(cfg, "quick_help.model", None) or None
+        self.qh_window = float(get(cfg, "quick_help.window_seconds", 120))
+        self._qh_task: asyncio.Task | None = None
+        self._qh_log: list[dict] = []
         self.live_min_words = int(get(cfg, "live_coach.min_prospect_words", 3))
         self.live_min_gap = float(get(cfg, "live_coach.min_gap_seconds", 2))
         self.live_turn_wait = float(get(cfg, "live_coach.turn_end_wait_ms", 900)) / 1000
@@ -192,14 +210,6 @@ class CallSession:
     async def start(self) -> None:
         self.started_at = datetime.now()
         self.engine.style_notes = load_style(self.cfg)       # approved notes, loaded fresh each call
-        self.focus_steps: list[str] = []
-        if get(self.cfg, "breakdown.live_focus", True):
-            try:
-                from .breakdown import active_steps, load_plan
-                plan = load_plan(self.cfg, get(self.cfg, "rep_name", "Spencer Faircloth"))
-                self.focus_steps = [s["text"] for s in active_steps(plan)][:5]
-            except Exception:
-                self.focus_steps = []
         self.proposed_notes: list[dict] = []
         self._load_library()
         self._load_brief()
@@ -497,6 +507,12 @@ class CallSession:
     def _stage_changed(self, old: str, new: str) -> None:
         if old == new:
             return
+        if self.stage_alerts and self.running and new != "side":
+            # At most one card per stage change.
+            try:
+                asyncio.get_running_loop().create_task(self.quick_help("tip", stage_alert=STAGE_LABELS.get(new, new)))
+            except RuntimeError:
+                pass
         if new == "side":
             self.emit("coach", {"state": "paused", "reason": "Side conversation: coaching paused"})
             if self._turn_timer and not self._turn_timer.done():
@@ -534,6 +550,8 @@ class CallSession:
         self._emit_line(u)
         self.debouncer.note_manual(t)
         self._schedule_tracker(delay=0)
+        if self.quiet:
+            return                    # ground truth only; Ask Coach is the way to ask
         await self.request_coach(CoachRequest(
             reason="ask", question=text if len(text) <= 70 else text[:68] + "\u2026",
             prompt=(f'Spencer typed this (ground truth; it overrides the transcript): "{text}"\n'
@@ -649,9 +667,6 @@ class CallSession:
                          "transcript (it may be misheard).")
         if self.prospect_brief and st != "side":
             parts.append(self.prospect_brief)
-        if getattr(self, "focus_steps", None) and st != "side":
-            parts.append("Spencer's current action steps (from his last call breakdown). When a moment fits one, "
-                         "nudge him toward it:\n" + "\n".join(f"- {t}" for t in self.focus_steps))
         if self.typed_notes:
             parts.append("Spencer typed during the call (ground truth, overrides the transcript):\n" +
                          "\n".join(f"[{n['t']}] {n['text']}" for n in self.typed_notes[-8:]))
@@ -722,6 +737,23 @@ class CallSession:
                 pass
         for sp in (REP, PROSPECT):
             self._close_turn(sp)
+        # Last live-notes pass over lines not noted yet (and question counts for every line).
+        for u in self.transcript.finals:
+            self.live_notes.count_rep_line(u)
+        rest = [u for u in self.transcript.finals if u.id > self._notes_upto]
+        if self.notes_enabled and rest and self.engine.client is not None:
+            if self._notes_task and not self._notes_task.done():
+                try:
+                    await asyncio.wait_for(asyncio.shield(self._notes_task), timeout=8)
+                except Exception:
+                    pass
+            rest = [u for u in self.transcript.finals if u.id > self._notes_upto]
+            if rest:
+                try:
+                    await asyncio.wait_for(self._refresh_notes(rest[-40:]), timeout=15)
+                except Exception:
+                    pass
+        self.emit("live_notes", self.live_notes.snapshot())
         self.metrics.tick(self._accum)
         self.metrics.finalize()
         snap = self.metrics.snapshot()
@@ -732,7 +764,7 @@ class CallSession:
             "mode": self.mode,
             "started": self.started_at.isoformat(timespec="seconds") if self.started_at else "",
             "length": fmt_clock(self._accum),
-            "overall": snap.get("overall"),
+            "rep": get(self.cfg, "rep_name", ""),
             "replay_file": str(self.replay_path) if self.replay_path else None,
             "coach_model": self.engine.model,
             "coaching_cards": self._coaching_count,
@@ -784,6 +816,8 @@ class CallSession:
             self.store.log_coaching(rec, stamp=False)
         for n in self.typed_notes:
             self.store.log_typed({"call_time": n["t"], "text": n["text"]})
+        for rec in self._qh_log:
+            self.store.log_coach(rec)
         await self._save()
 
     async def _save(self) -> None:
@@ -794,26 +828,30 @@ class CallSession:
         self._turns = turns_from(self.transcript)
         self.store.write_turns(self._turns)
         self.store.write_metrics({"meta": meta, **snap})
-        self.emit("summary", {"state": "pending"})
-        summary, err = None, None
-        if not self.transcript.finals:
-            err = "No transcript was captured."
-        else:
-            try:
-                summary = await self.engine.post_call_summary(full, snap, self._coaching_count,
-                                                              note=self._summary_note(),
-                                                              timeline=self._timeline)
-            except CoachUnavailable as e:
-                err = str(e)
-            except Exception as e:
-                err = f"Claude API error ({type(e).__name__})"
-                log.warning("post-call summary failed: %s", type(e).__name__)
-        self.store.write_summary(summary, meta, err)
+        self.store.write_json("live_notes.json", self.live_notes.to_record())
         final_dir = self.store.finalize(keep=True)
-        self.emit("summary", {"state": "done" if summary else "error", "summary": summary, "error": err,
-                              "meta": meta, "dir": str(final_dir), "name": final_dir.name})
+        self.emit("summary", {"state": "saved", "meta": meta, "dir": str(final_dir), "name": final_dir.name})
+        await self._run_breakdown(final_dir)
         await self._run_notetaker(final_dir)
         await self._propose_notes(final_dir)
+
+    async def _run_breakdown(self, call_dir) -> None:
+        """The after-call breakdown runs automatically; the rep reviews it before it's saved or shared."""
+        if not get(self.cfg, "aftercall.auto", True) or not self._turns:
+            return
+        if self.engine.client is None:
+            self.emit("aftercall", {"state": "error", "call": call_dir.name,
+                                    "error": "ANTHROPIC_API_KEY not set: no breakdown"})
+            return
+        from .aftercall_ui import generate_for
+        self.emit("aftercall", {"state": "pending", "call": call_dir.name})
+        try:
+            vid = await generate_for(self.engine, call_dir, get(self.cfg, "rep_name", "Rep"), self._summary_note())
+            self.emit("aftercall", {"state": "ready", "call": call_dir.name, "version": vid})
+        except Exception as e:
+            log.warning("breakdown failed: %s", type(e).__name__)
+            self.emit("aftercall", {"state": "error", "call": call_dir.name,
+                                    "error": f"Breakdown failed ({type(e).__name__}). Try Regenerate."})
 
     async def _run_notetaker(self, call_dir) -> None:
         """Once, after the call is saved (never during it): extract fields with evidence, match the
@@ -1161,6 +1199,133 @@ class CallSession:
             self.debouncer.note_manual(self.elapsed())
             await self.request_coach(CoachRequest(reason="suggestion", question=prompt.split(".")[0], prompt=prompt))
 
+    # ------------------------------------------------------------ Quick Help
+    async def quick_help(self, kind: str, question: str = "", stage_alert: str = "") -> None:
+        """One "Say this" line plus a short note, on demand. Newest request wins."""
+        if kind not in quickhelp.KINDS:
+            return
+        if kind == "ask" and not question.strip():
+            return
+        if self._qh_task and not self._qh_task.done():
+            self._qh_task.cancel()
+        self._qh_task = asyncio.create_task(self._run_quick_help(kind, question.strip(), stage_alert))
+
+    def _qh_recent(self) -> str:
+        el = self.elapsed()
+        utts = self.transcript.since(el - self.qh_window)
+        text = self.transcript.text(utts)
+        partial = "\n".join(f"{LABELS[s]} (still talking): {t}" for s, t in self._partial.items() if t)
+        return text + (("\n" + partial) if partial else "")
+
+    async def _run_quick_help(self, kind: str, question: str, stage_alert: str) -> None:
+        rid = f"q{int(time.monotonic() * 1000)}"
+        label = (f"Stage: {stage_alert}" if stage_alert else
+                 quickhelp.KINDS[kind] + (f": \u201c{question[:60]}\u201d" if question else ""))
+        at = self.elapsed()
+        self.emit("quick_help", {"id": rid, "kind": "stage" if stage_alert else kind, "label": label,
+                                 "state": "pending"})
+        req = CoachRequest(reason="ask" if question else "quick", prompt="", question=question or label)
+        hits, needs_fact = self._retrieve(req)
+        context = self._context_block("quick")
+        if hits:
+            from .library import context_text
+            try:
+                context += "\n\n" + context_text(hits, needs_fact)
+            except Exception:
+                pass
+        notes = self.live_notes.text_for_prompt()
+        if notes:
+            context += "\n\nLive notes so far:\n" + notes
+        if stage_alert:
+            context += f"\n\nThe call just moved to a new stage: {stage_alert}."
+        prompt = quickhelp.build_prompt(kind, self._qh_recent(), self._running_summary,
+                                        STAGE_LABELS.get(self.stage(), self.stage()), context, question)
+        t0 = time.monotonic()
+        first: dict = {}
+
+        def on_text(text: str) -> None:
+            p = quickhelp.parse(text)
+            if not p["say"]:
+                return                     # no empty or fragment cards
+            if "first" not in first:
+                first["first"] = time.monotonic() - t0
+            self.emit("quick_help", {"id": rid, "kind": "stage" if stage_alert else kind, "label": label,
+                                     "state": "streaming", **p})
+
+        rec = {"timestamp": datetime.now().isoformat(timespec="seconds"), "call_time": fmt_clock(at),
+               "kind": "stage_alert" if stage_alert else kind, "label": label, "question": question or None,
+               "stage": self.stage()}
+        try:
+            result = await self.engine.quick_help(prompt, on_text, model=self.qh_model)
+        except asyncio.CancelledError:
+            rec.update(state="cancelled", latency_ms=round((time.monotonic() - t0) * 1000))
+            self._log_quick(rec)
+            raise
+        except Exception as e:
+            msg = str(e) if isinstance(e, CoachUnavailable) else f"Claude API unavailable ({type(e).__name__})"
+            self.emit("quick_help", {"id": rid, "kind": kind, "label": label, "state": "error", "error": msg})
+            rec.update(state="error", error=msg, latency_ms=round((time.monotonic() - t0) * 1000))
+            self._log_quick(rec)
+            return
+        p = quickhelp.parse(result.get("text", ""))
+        if kind != "close" and quickhelp.looks_like_close(p["say"]):
+            rec["close_filtered"] = True        # never a close unless the rep asked for one
+            p = {"say": "", "note": ""}
+        total = round((time.monotonic() - t0) * 1000)
+        state = "done" if p["say"] else "empty"
+        self.emit("quick_help", {"id": rid, "kind": "stage" if stage_alert else kind, "label": label,
+                                 "state": state, **p, "latency_ms": total,
+                                 "first_ms": round(first.get("first", 0) * 1000) or None})
+        rec.update(state=state, say=p["say"], note=p["note"], latency_ms=total,
+                   first_text_ms=round(first.get("first", 0) * 1000) or None,
+                   model=result.get("model"), input_tokens=result.get("input_tokens"),
+                   output_tokens=result.get("output_tokens"), cache_read_tokens=result.get("cache_read_tokens"))
+        self._log_quick(rec)
+
+    def _log_quick(self, rec: dict) -> None:
+        self._qh_log.append(rec)
+        if self.store:
+            try:
+                self.store.log_coach(rec)
+            except OSError:
+                pass
+
+    # ------------------------------------------------------------ live notes
+    def _notes_due(self, el: float) -> list:
+        """Finished lines not yet sent for notes (the open turn may still grow)."""
+        for u in self.transcript.finals:
+            if u.end < el - 2:
+                self.live_notes.count_rep_line(u)
+        done = [u for u in self.transcript.finals if u.id > self._notes_upto and u.end < el - 2]
+        if self.stage() == "side":
+            self._side_ids.update(u.id for u in done)
+        return done
+
+    async def _refresh_notes(self, lines: list) -> None:
+        upto = max(u.id for u in lines)
+        context = [u for u in self.transcript.finals if u.id <= self._notes_upto][-6:]
+        try:
+            raw = await self.engine.live_notes(notes_prompt(lines, self.live_notes.text_for_prompt(), context),
+                                               NOTES_SCHEMA, model=self.notes_model)
+            added = self.live_notes.add_extracted(raw.get("notes") or [], {u.id: u for u in lines}, self._side_ids)
+            self._notes_upto = max(self._notes_upto, upto)
+            if added:
+                self.emit("live_notes", self.live_notes.snapshot())
+        except Exception as e:
+            log.info("live notes skipped: %s", type(e).__name__)
+
+    def note_add(self, section: str, text: str, line: int | None = None, tag: str = "") -> None:
+        t = self.elapsed()
+        if line is not None:
+            u = next((x for x in self.transcript.finals if x.id == line), None)
+            t = u.t if u else t
+        self.live_notes.add_manual(section, text, t, line, tag)
+        self.emit("live_notes", self.live_notes.snapshot())
+
+    def note_edit(self, note_id: str, text: str | None = None, remove: bool = False) -> None:
+        self.live_notes.edit(note_id, text, remove, who="rep")
+        self.emit("live_notes", self.live_notes.snapshot())
+
     async def request_coach(self, req: CoachRequest) -> None:
         # Newest moment wins: an in-flight card about an older line is cancelled.
         if self._coach_task and not self._coach_task.done():
@@ -1178,6 +1343,8 @@ class CallSession:
         manual = req.reason in ("ask", "hotkey", "suggestion", "land")
         if not self.coaching_on and not manual:
             return
+        if self.quiet and req.reason not in ("hotkey", "land", "stage"):
+            return                    # quiet on-call mode: no automatic cards
         if manual:
             # Live cards keep the previous card up until new text streams in.
             self.emit("coach", {"state": "thinking", "question": req.question, "reason": req.reason})
@@ -1359,6 +1526,16 @@ class CallSession:
             self.emit("timer", {"elapsed": fmt_clock(el)})
             if int(el) % 5 == 0:
                 self.emit("metrics", self.metrics.snapshot())
+                due = self._notes_due(el)
+                q = self.live_notes.snapshot()["questions"]
+                if q != getattr(self, "_last_q", None):
+                    self._last_q = q
+                    self.emit("live_notes", self.live_notes.snapshot())
+                if (self.notes_enabled and due and self.engine.client is not None and not self.paused
+                        and time.monotonic() - self._last_notes_mono >= self.notes_every
+                        and (self._notes_task is None or self._notes_task.done())):
+                    self._last_notes_mono = time.monotonic()
+                    self._notes_task = asyncio.create_task(self._refresh_notes(due[-40:]))
             if el >= 15 and time.monotonic() - self._last_tracker_mono >= self.check_every:
                 self._schedule_tracker(delay=0)
             # Suggest landing the plane only after a sustained off-sale stretch

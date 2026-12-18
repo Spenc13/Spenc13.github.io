@@ -359,6 +359,7 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
 .tabs-top { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
 .tabs-top button { background: none; border: 0; border-radius: 8px; padding: 7px 12px; font-weight: 600; font-size: 13px; color: var(--muted); }
 .tabs-top button.on { background: var(--accent-soft); color: var(--fg); }
+@media (max-width: 600px) { .tabs-top { display: flex; flex-wrap: wrap; max-width: 100%; } .tabs-top button { padding: 7px 9px; } }
 .bd-call { background: var(--panel-2); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
 .bd-call-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .bd-call-top strong { flex: 1 1 200px; }
@@ -503,6 +504,98 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
 .plain { white-space: pre-wrap; font-size: 13px; line-height: 1.55; margin: 0; }
 .cards-list { display: grid; gap: 8px; }
 .cards-list .coach-card { margin: 0; }
+
+/* ---- Quick Help, live notes, breakdowns, trends ---- */
+.listen-pill { font-size: 12px; }
+.pill.ok .dot { background: var(--good); box-shadow: 0 0 0 3px rgba(56,217,169,.18); }
+.qh-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.qh-buttons .btn.qh { padding: 12px 10px; font-weight: 600; }
+.qh-buttons .btn.qh[data-qh="close"] { border-style: dashed; }
+.qh-ask { display: flex; gap: 8px; margin-bottom: 10px; }
+.qh-ask input, .ln-add input { flex: 1; min-width: 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; color: inherit; padding: 8px 10px; font: inherit; font-size: 13px; }
+.qh-card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.qh-card.close { border-color: var(--warn); }
+.qh-card.stage { border-color: var(--accent); }
+.qh-card .q { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.qh-card .say { font-size: 18px; line-height: 1.4; margin: 0 0 6px; font-weight: 600; }
+.qh-card .say-label { display: block; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); margin-bottom: 2px; }
+.qh-note { font-size: 13px; color: var(--muted); }
+.qh-empty { font-size: 13px; padding: 10px 2px; }
+.qh-history { display: grid; gap: 4px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.qh-old b { color: inherit; font-weight: 600; }
+.ln-sections { display: grid; gap: 10px; max-height: 520px; overflow: auto; padding-right: 4px; }
+.ln-h { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+.ln-count { font-weight: 500; text-transform: none; letter-spacing: 0; }
+.ln-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 13px; padding: 3px 0; }
+.ln-row.side { opacity: .75; }
+.ln-time { background: var(--accent-soft); color: var(--accent); border: 0; border-radius: 6px; padding: 1px 6px; font: inherit; font-size: 11px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.ln-text { cursor: text; flex: 1; min-width: 120px; }
+.ln-text:hover { text-decoration: underline dotted; }
+.ln-mine { font-size: 10px; color: var(--good); border: 1px solid var(--good); border-radius: 6px; padding: 0 5px; }
+.ln-tag { font-size: 11px; border-radius: 6px; padding: 1px 6px; background: var(--panel-2); border: 1px solid var(--line); }
+.ln-tag.buying_signal, .ln-tag.strong_interest { color: var(--good); border-color: var(--good); }
+.ln-tag.hesitation, .ln-tag.objection { color: var(--warn); border-color: var(--warn); }
+.ln-tag.side_conversation { color: var(--muted); }
+.ln-edit { width: 100%; background: var(--panel-2); color: inherit; border: 1px solid var(--accent); border-radius: 8px; padding: 6px; font: inherit; font-size: 13px; }
+.ln-edit-bar { display: flex; gap: 6px; }
+.ln-add { display: flex; gap: 6px; margin-top: 10px; }
+.ln-add .select { max-width: 150px; }
+.line.hit { outline: 2px solid var(--accent); border-radius: 8px; }
+.ac-item { width: 100%; text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; color: inherit; margin-bottom: 6px; cursor: pointer; font: inherit; }
+.ac-item.on { border-color: var(--accent); }
+.ac-item small { grid-column: 1; font-size: 11px; }
+.ac-item .ac-chip { grid-row: 1 / span 2; grid-column: 2; align-self: center; }
+.ac-chip { display: inline-block; font-size: 11px; border-radius: 999px; padding: 2px 8px; border: 1px solid var(--line); background: var(--panel-2); white-space: nowrap; }
+.ac-chip.good { color: var(--good); border-color: var(--good); }
+.ac-chip.warn { color: var(--warn); border-color: var(--warn); }
+.ac-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.ac-ver { max-width: 300px; }
+.ac-choose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--warn); border-radius: 10px; margin-bottom: 12px; font-size: 13px; }
+.ac-sec { border-top: 1px solid var(--line); padding: 12px 0; }
+.ac-sec h3 { margin: 0 0 8px; font-size: 14px; }
+.ac-sec h3 .muted { font-weight: 400; font-size: 12px; }
+.ac-result { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.ac-row, .ac-why, .ac-fu { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 13px; margin: 4px 0; }
+.ac-k { color: var(--muted); min-width: 110px; }
+.ac-seg, .ac-moment { padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 13px; }
+.ac-seg:last-child, .ac-moment:last-child { border-bottom: 0; }
+.ac-seg-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; }
+.ac-quote { font-style: italic; margin: 2px 0; }
+.ac-edit { cursor: text; border-bottom: 1px dotted var(--muted); }
+.ac-edit.ac-blank { color: var(--muted); }
+.ac-edit:hover, .ac-edit:focus { border-bottom-color: var(--accent); outline: none; }
+.ac-editing { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; width: 100%; }
+.ac-input { flex: 1; min-width: 200px; background: var(--panel-2); color: inherit; border: 1px solid var(--accent); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; }
+.ev-chip { background: var(--accent-soft); color: var(--accent); border: 0; border-radius: 6px; padding: 1px 6px; font: inherit; font-size: 11px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.ac-hs { background: var(--panel-2); border-radius: 10px; padding: 10px; }
+.ac-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 12px; }
+.ac-dropped { font-size: 12px; }
+.ac-log { margin-top: 10px; font-size: 12px; }
+.ac-log summary { cursor: pointer; color: var(--muted); }
+.ac-log-row { padding: 2px 0; color: var(--muted); }
+.pr-turn.hit { background: var(--accent-soft); }
+.tr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.tr-stat { background: var(--panel-2); border-radius: 12px; padding: 10px 12px; }
+.tr-stat-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 13px; }
+.spark { width: 100%; height: 90px; display: block; }
+.spark-line { fill: none; stroke: var(--accent); stroke-width: 2; }
+.spark-dot { fill: var(--accent); }
+.spark-dot.base { fill: var(--muted); }
+.spark-base { stroke: var(--muted); stroke-dasharray: 4 4; }
+.spark-split { stroke: var(--line); }
+.spark-label { fill: var(--muted); font-size: 10px; }
+.tr-table { display: grid; gap: 4px; margin-top: 10px; font-size: 12px; }
+.tr-tr { display: grid; grid-template-columns: 110px repeat(4, 1fr); gap: 8px; align-items: center; }
+.tr-tr.head { color: var(--muted); }
+.tr-tr span { display: flex; align-items: center; gap: 6px; }
+.tr-bar { display: inline-block; height: 8px; border-radius: 4px; background: var(--accent); min-width: 2px; }
+.tr-bar.buying_signal, .tr-bar.strong_interest { background: var(--good); }
+.tr-bar.hesitation { background: var(--warn); }
+.tr-bar.side_conversation { background: var(--muted); }
+.tr-prospect { padding: 10px 0; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+.tr-steps { display: flex; flex-wrap: wrap; gap: 8px; }
+.tr-step { background: var(--panel-2); border-radius: 10px; padding: 6px 10px; display: grid; gap: 2px; font-size: 12px; max-width: 260px; }
+@media (max-width: 700px) { .tr-tr { grid-template-columns: 80px repeat(4, 1fr); } .qh-buttons { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -514,7 +607,7 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
       <p>Olly Olly · Discovery, demo, and close support</p>
     </div>
     <button id="callsBtn" class="btn calls-btn" type="button"><span aria-hidden="true">🗂</span> Past calls</button>
-    <div class="tabs-top" role="tablist"><button id="tabLive" class="on" type="button">Live coach</button><button id="tabBd" type="button">Call breakdown</button><button id="tabPr" type="button">Prospects <span id="prBadge" class="tab-badge" hidden></span></button><button id="tabLib" type="button">Library</button></div>
+    <div class="tabs-top" role="tablist"><button id="tabLive" class="on" type="button">Live coach</button><button id="tabBd" type="button">Breakdowns <span id="bdBadge" class="tab-badge" hidden></span></button><button id="tabPr" type="button">Prospects <span id="prBadge" class="tab-badge" hidden></span></button><button id="tabLib" type="button">Library</button><button id="tabTr" type="button">Trends</button></div>
     <div class="top-spacer"></div>
     <div class="user">
       <div class="avatar"><img id="avatarImg" src="spencer.png" alt="Spencer Faircloth" onerror="this.outerHTML='<div class=&quot;initials&quot;>SF</div>'"></div>
@@ -527,7 +620,7 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
   <div class="call-row" id="callRow">
     <label class="search" aria-label="Ask the coach a question">
       <span class="muted" aria-hidden="true">⌕</span>
-      <input id="ask" type="text" placeholder="Type anything: what you said, what they said, what was missed, or a question" autocomplete="off">
+      <input id="ask" type="text" placeholder="Type what you said, what they said, or what the transcript missed (saved as ground truth)" autocomplete="off">
       <span class="kbd" id="askHint">Enter</span>
     </label>
     <div class="controls">
@@ -550,8 +643,7 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
       <button type="button" data-stage="side">Side convo</button>
     </div>
     <span class="grow"></span>
-    <label class="switch" title="Turn coaching cards on or off. The transcript and scores keep running."><input type="checkbox" id="coachingOn" checked> Coaching on</label>
-    <label class="switch" title="On: a fresh line after every finished prospect turn. Off: only on objections and buying signals."><input type="checkbox" id="liveMode" checked> Every turn</label>
+    <label class="switch" title="Off (default): no automatic cards. On: at most one card each time the call changes stage."><input type="checkbox" id="stageAlerts"> Stage alerts</label>
     <button class="btn small" id="landToggle" type="button">✈ Land the plane</button>
   </div>
 </header>
@@ -596,39 +688,37 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
   <!-- Coaching suggestions -->
   <section class="card span-4" aria-labelledby="c-h">
     <div class="card-head">
-      <h2 id="c-h">AI coaching</h2>
-      <span class="tag">Live guidance</span>
+      <h2 id="c-h">Quick Help</h2>
+      <span class="pill idle listen-pill" id="listenPill"><span class="dot"></span><span id="listenText">Not listening</span></span>
     </div>
+    <div class="qh-buttons" role="group" aria-label="Quick Help">
+      <button class="btn qh" type="button" data-qh="tip" title="What to say next, right now">Quick Tip</button>
+      <button class="btn qh" type="button" data-qh="question" title="One question to ask next (never a close)">Quick Question</button>
+      <button class="btn qh" type="button" data-qh="expand" title="Build on what they just said (fine during rapport)">Expand On That</button>
+      <button class="btn qh" type="button" data-qh="close" title="Only when you want to close: one question that asks for the next step">Question: close</button>
+    </div>
+    <div class="qh-ask"><input id="qhAsk" type="text" placeholder="Ask Coach: e.g. how do I answer the contract question?" autocomplete="off"><button class="btn small" id="qhAskBtn" type="button">Ask Coach</button></div>
+    <div id="qhFeed"><div class="qh-empty muted">Press a button when you want a line. Nothing pops up on its own.</div></div>
+    <div class="qh-history" id="qhHistory"></div>
     <div class="coach-status" id="coachStatus"></div>
     <div class="land-suggest" id="landSuggest" hidden><span id="landSuggestText">Off the sale for a few minutes.</span><button class="btn small" type="button" id="landSuggestBtn">Land the plane</button></div>
     <div class="checkins" id="checkins" hidden></div>
-    <div id="coachFeed">
-      <div class="coach-card" id="coachNow">
-        <div class="q">Waiting for the call</div>
-        <p class="say">Start the call or type a question above.</p>
-        <div class="meta">Next move, tactic, and watch-out will appear here.</div>
-      </div>
-    </div>
-    <div id="suggestions"></div>
+    <div id="coachFeed"></div>
     <div class="coach-history" id="coachHistory"></div>
   </section>
 
-  <!-- Objection handling -->
-  <section class="card span-4" aria-labelledby="o-h">
+  <!-- Live notes -->
+  <section class="card span-4" aria-labelledby="ln-h" id="lnCard">
     <div class="card-head">
-      <h2 id="o-h">Objection handling</h2>
-      <span class="tag" id="objTag">None detected</span>
+      <h2 id="ln-h">Live notes</h2>
+      <span class="tag" id="lnTag" title="Nothing is saved to a prospect file until the after-call review">Review after the call</span>
     </div>
-    <div class="objection-now">
-      <div class="label">Current objection or signal</div>
-      <p class="quote" id="objQuote">Nothing yet.</p>
+    <div id="lnSections" class="ln-sections"><p class="muted" style="font-size:12px;margin:0;">Notes appear here during the call, each linked to its line in the transcript. Click a note to edit it.</p></div>
+    <div class="ln-add">
+      <select class="select" id="lnSection" aria-label="Section"></select>
+      <input id="lnText" type="text" placeholder="Add your own note" autocomplete="off">
+      <button class="btn small" id="lnAddBtn" type="button">Add</button>
     </div>
-    <div class="label muted" style="font-size:12px;margin:0 0 8px;">Response framework</div>
-    <ol class="steps" id="objSteps">
-      <li><span class="n">1</span><div><b>Acknowledge</b><span id="stepAck">Name the concern in their words.</span></div></li>
-      <li><span class="n">2</span><div><b>Ask</b><span id="stepAsk">Find out what is behind it.</span></div></li>
-      <li><span class="n">3</span><div><b>Move forward</b><span id="stepMove">Propose one clear next step.</span></div></li>
-    </ol>
   </section>
 
   <!-- Landing the plane -->
@@ -641,23 +731,11 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
     <button class="btn small land-btn" id="landBtn" type="button">✈ Land it: give me the closing line</button>
   </section>
 
-  <!-- Scoring -->
-  <section class="card span-12" aria-labelledby="s-h" id="scoreCard">
-    <div class="card-head">
-      <h2 id="s-h">Call scoring</h2>
-      <span class="tag" id="scoreTag">Live score</span>
-    </div>
-    <div class="score-top">
-      <div class="big"><span id="overall">–</span><small> / 100</small></div>
-      <div class="bars" id="bars"></div>
-    </div>
-  </section>
-
   <!-- Talk ratio -->
   <section class="card span-5" aria-labelledby="r-h">
     <div class="card-head">
       <h2 id="r-h">Talk-to-listen ratio</h2>
-      <span class="muted" style="font-size:12px;" id="talkTarget">Target: 30–45% you</span>
+      <span class="muted" style="font-size:12px;" id="talkStats"></span>
     </div>
     <div class="ratio">
       <svg class="ring" viewBox="0 0 140 140" role="img" aria-label="Rep talk share">
@@ -673,16 +751,6 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
         <div class="health" id="ratioHealth">Start the call to measure.</div>
       </div>
     </div>
-  </section>
-
-  <!-- Recommendations -->
-  <section class="card span-7" aria-labelledby="i-h">
-    <div class="card-head">
-      <h2 id="i-h">Improvement recommendations</h2>
-    </div>
-    <ul class="checks" id="recs">
-      <li><span class="box">·</span><span class="muted">Recommendations appear as the call goes on.</span></li>
-    </ul>
   </section>
 
   <!-- Post call -->
@@ -702,53 +770,43 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
 
   <section class="card span-7" aria-labelledby="p-h">
     <div class="card-head">
-      <h2 id="p-h">Post-call summary</h2>
+      <h2 id="p-h">After-call breakdown</h2>
       <div class="sum-actions">
-        <span class="muted" style="font-size:12px;" id="sumMeta">Generated when you end the call</span>
-        <button class="btn small" id="sumCopy" hidden>Copy summary</button>
+        <span class="muted" style="font-size:12px;" id="sumMeta">Runs when the call ends</span>
         <button class="btn small" id="sumOpen" hidden>Open folder</button>
         <button class="btn small" id="sumKeep" hidden>Save anyway</button>
         <button class="btn small" id="sumSkip" hidden>Don't save</button>
-        <button class="btn small primary" id="sumReview" hidden>Review prospect updates</button>
+        <button class="btn small primary" id="sumBreakdown" hidden>Review breakdown</button>
+        <button class="btn small" id="sumReview" hidden>Review prospect updates</button>
       </div>
     </div>
-    <p class="overview" id="overview" hidden></p>
-    <div class="summary">
-      <div class="sum win"><h3>Key wins</h3><ul id="wins"><li class="muted">Nothing yet.</li></ul></div>
-      <div class="sum miss"><h3>Missed opportunities</h3><ul id="miss"><li class="muted">Nothing yet.</li></ul></div>
-      <div class="sum next"><h3>Next steps</h3><ul id="next"><li class="muted">Nothing yet.</li></ul></div>
-    </div>
-    <div class="moments" id="turns" hidden><h3>Turning points</h3><div id="turnList"></div></div>
-    <div class="moments" id="moments" hidden><h3>Specific moments to fix</h3><div id="momentList"></div></div>
+    <p class="overview" id="overview">When the call ends, the breakdown is written: result, timeline, key moments, metrics, and a follow-up checklist, each tied to a time in the transcript. You review it before it's saved or shared.</p>
   </section>
 
 </main>
 
 <main class="grid" id="bdView" hidden>
-  <section class="card span-8" aria-labelledby="bd-h">
-    <div class="card-head"><h2 id="bd-h">Call breakdown</h2><span class="muted" id="bdBusy" style="font-size:12px;"></span></div>
-    <div class="notes-input"><input id="bdRep" type="text" placeholder="Rep name" autocomplete="off" title="Each rep has their own action plan"></div>
-    <div id="bdCalls"></div>
-    <div class="bd-actions">
-      <button class="btn" id="bdAddFiles" type="button">+ Add recordings or transcripts</button>
-      <button class="btn" id="bdAddPast" type="button">+ From Past calls</button>
-      <select class="select" id="bdPastSel" hidden></select>
-    </div>
-    <div class="bd-actions">
-      <button class="btn primary" id="bdAnalyze" type="button" disabled>Break down calls</button>
-      <button class="btn small" id="bdNew" type="button">New breakdown</button>
-    </div>
+  <section class="card span-4" aria-labelledby="acl-h">
+    <div class="card-head"><h2 id="acl-h">Calls</h2><button class="btn small" id="acUpload" type="button" title="A recording or transcript runs through the same breakdown">+ Recording or transcript</button></div>
+    <div class="lib-tools"><input id="acSearch" type="search" placeholder="Search calls" autocomplete="off">
+      <select class="select" id="acFilter" style="max-width:170px;"><option value="">All</option><option value="review">Needs review</option><option value="choose">Choose a version</option><option value="approved">Approved</option><option value="none">No breakdown</option></select></div>
+    <div id="acList"></div>
   </section>
-  <section class="card span-4" aria-labelledby="plan-h">
-    <div class="card-head"><h2 id="plan-h">Action plan</h2><button class="btn small" id="bdFolder" type="button">Open folder</button></div>
-    <div id="bdPlan"></div>
-    <div class="label muted" style="font-size:12px;margin:12px 0 6px;">Past breakdowns</div>
-    <div id="bdHistory" style="font-size:12px;display:grid;gap:4px;"></div>
+  <section class="card span-8" aria-labelledby="acm-h">
+    <div class="card-head"><h2 id="acm-h">Breakdown</h2><span class="muted" id="acMeta" style="font-size:12px;"></span></div>
+    <div id="acMain"><p class="muted" style="font-size:13px;">Pick a call on the left. Each breakdown is a draft until you approve it; then the Word and PDF copies are saved (and uploaded to Google Drive if it's on).</p></div>
   </section>
-  <section class="card span-12" id="bdResultsCard" hidden aria-labelledby="bdr-h">
-    <div class="card-head"><h2 id="bdr-h">Breakdown</h2></div>
-    <div id="bdResults"></div>
+</main>
+
+<main class="grid" id="trView" hidden>
+  <section class="card span-12" aria-labelledby="tr-h">
+    <div class="card-head"><h2 id="tr-h">Trends</h2><div class="sum-actions"><select class="select" id="trRep" aria-label="Rep"></select></div></div>
+    <p class="muted" id="trLine" style="margin:0 0 4px;font-size:13px;"></p>
+    <p class="muted" style="margin:0;font-size:12px;">Each rep is compared only with their own first five calls (the baseline). No targets, no grades, no ranking.</p>
   </section>
+  <section class="card span-12" aria-labelledby="trm-h"><div class="card-head"><h2 id="trm-h">Key moments by type</h2></div><div id="trMoments"></div></section>
+  <section class="card span-12" aria-labelledby="trp-h"><div class="card-head"><h2 id="trp-h">Prospect progress</h2></div><div id="trProspects"></div></section>
+  <section class="card span-12" aria-labelledby="trr-h"><div class="card-head"><h2 id="trr-h">Rep progression</h2></div><div id="trStats" class="tr-grid"></div></section>
 </main>
 
 <main class="grid" id="prView" hidden>
@@ -855,6 +913,7 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
   }
 
   function setCallState(s) {
+    setTimeout(setListening, 0);
     callState = s;
     var live = s === "live", paused = s === "paused", busy = live || paused || s === "ending" || s === "starting";
     $("startBtn").hidden = busy;
@@ -924,7 +983,7 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
     var box = $("coachFeed");
     box.innerHTML = "";
     var card = el("div", "coach-card" + (c.state === "error" ? " error" : "") + (c.state === "thinking" ? " thinking" : "") +
-      ($("liveMode").checked ? " live" : "") + (c.mode === "keep_going" ? " keep" : c.mode === "wrap" ? " wrap" : ""));
+(false ? " live" : "") + (c.mode === "keep_going" ? " keep" : c.mode === "wrap" ? " wrap" : ""));
     var qd = el("div", "q");
     if (c.mode === "keep_going") qd.appendChild(el("span", "keep-tag", "✓ Keep going · "));
     if (c.mode === "wrap") qd.appendChild(el("span", "wrap-tag", "⏹ Wrap it up · "));
@@ -1007,6 +1066,7 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
   }
 
   function onSignal(s) {
+    if (!$("objQuote")) return;          // quiet on-call mode: no objection card
     $("objQuote").textContent = "“" + s.quote + "”";
     var tag = $("objTag");
     tag.textContent = s.label;
@@ -1014,57 +1074,17 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
     $("stepAck").textContent = s.kind === "buying_signal" ? "Buying signal: don't rush past it." : "Name the concern in their words.";
   }
 
-  function renderSuggestions() {
-    var box = $("suggestions");
-    box.innerHTML = "";
-    [
-      { key: "deeper", ico: "?", t: "Ask a deeper question", d: "Get a NEPQ question for this moment." },
-      { key: "listen", ico: "↔", t: "Pause and let them talk", d: "Get a short question that hands the floor back." },
-      { key: "pain", ico: "◎", t: "Confirm the pain", d: "Restate the problem in their words." }
-    ].forEach(function (x) {
-      var b = el("button", "suggest");
-      b.type = "button";
-      b.appendChild(el("span", "ico", x.ico));
-      var txt = el("span");
-      txt.appendChild(el("strong", null, x.t));
-      txt.appendChild(el("small", null, x.d));
-      b.appendChild(txt);
-      b.appendChild(el("span", "chev", "›"));
-      b.addEventListener("click", function () { send("suggestion", { key: x.key }); });
-      box.appendChild(b);
-    });
-  }
+  function renderSuggestions() {}
 
   // ---------------------------------------------------------------- metrics
-  function buildBars() {
-    var bars = $("bars");
-    bars.innerHTML = "";
-    BAR_NAMES.forEach(function (name, i) {
-      var row = el("div", "bar-row");
-      row.appendChild(el("span", null, name));
-      var track = el("div", "track");
-      var fill = el("div", "fill");
-      fill.id = "f-" + i;
-      fill.style.width = "0%";
-      track.appendChild(fill);
-      row.appendChild(track);
-      var v = el("span", "val", "–");
-      v.id = "v-" + i;
-      row.appendChild(v);
-      var d = el("span", "detail", "");
-      d.id = "d-" + i;
-      row.appendChild(d);
-      bars.appendChild(row);
-    });
-  }
+  function buildBars() {}
 
   function fmtSecs(n) { n = Math.max(0, Math.round(n || 0)); return Math.floor(n / 60) + ":" + ("0" + (n % 60)).slice(-2); }
 
   function onMetrics(m) {
-    if (m.talk_target) $("talkTarget").textContent = "Target: " + m.talk_target[0] + "\u2013" + m.talk_target[1] + "% you";
     if (currentStage === "presenting") {
       $("checkins").hidden = false;
-      $("checkins").textContent = "Check-ins this presentation: " + (m.checkins || 0) + " / " + (m.checkin_target || 25);
+      $("checkins").textContent = "Check-ins this presentation: " + (m.checkins || 0);
     } else { $("checkins").hidden = true; }
     var rep = m.rep_share_pct, pros = m.prospect_share_pct;
     $("repPct").textContent = rep == null ? "0%" : rep + "%";
@@ -1073,41 +1093,11 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
     var circ = 2 * Math.PI * 54;
     $("ringRep").setAttribute("stroke-dasharray", (circ * (rep || 0) / 100).toFixed(1) + " 999");
     var h = $("ratioHealth");
-    if (rep == null) { h.textContent = "Start the call to measure."; h.className = "health"; }
-    else if (rep >= 40 && rep <= 60) { h.textContent = "In a healthy range (40–60%)."; h.className = "health"; }
-    else if (rep > 60) { h.textContent = "You're talking too much. Ask a question and wait."; h.className = "health off"; }
-    else { h.textContent = "You're listening a lot. Ask a clear next-step question."; h.className = "health off"; }
-
-    BAR_NAMES.forEach(function (name, i) {
-      var val = m.scores ? m.scores[name] : null;
-      var f = $("f-" + i), v = $("v-" + i), d = $("d-" + i);
-      if (val == null) { f.style.width = "0%"; f.className = "fill"; v.textContent = "–"; }
-      else {
-        f.style.width = val + "%";
-        f.className = "fill " + (val >= 80 ? "" : (val >= 60 ? "mid" : "low"));
-        v.textContent = val;
-      }
-      d.textContent = (m.score_details && m.score_details[name]) || "";
-    });
-    $("overall").textContent = m.overall == null ? "–" : m.overall;
-    $("scoreTag").textContent = (m.partial_call ? "Partial call (joined at " + fmtSecs(m.joined_after_seconds) + ") · " : "") +
-      m.objection_count + " objection" + (m.objection_count === 1 ? "" : "s") +
-      " · " + m.questions + " question" + (m.questions === 1 ? "" : "s");
-
-    var list = $("recs");
-    list.innerHTML = "";
-    (m.recommendations || []).forEach(function (r) {
-      var li = el("li");
-      li.appendChild(el("span", "box", "✓"));
-      li.appendChild(el("span", null, r));
-      list.appendChild(li);
-    });
-    if (!list.children.length) {
-      var li = el("li");
-      li.appendChild(el("span", "box", "·"));
-      li.appendChild(el("span", "muted", "Recommendations appear as the call goes on."));
-      list.appendChild(li);
-    }
+    h.className = "health";
+    h.textContent = rep == null ? "Start the call to measure." : "You've talked " + rep + "% of the time so far.";
+    $("talkStats").textContent = (m.partial_call ? "Partial call (joined at " + fmtSecs(m.joined_after_seconds) + ") · " : "") +
+      (m.questions || 0) + " question" + (m.questions === 1 ? "" : "s") + " (" + (m.open_questions || 0) + " open)" +
+      (m.rep_wpm ? " · " + m.rep_wpm + " wpm" : "");
   }
 
   // ---------------------------------------------------------------- summary
@@ -1119,18 +1109,11 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
   }
 
   function onSummary(s) {
-    if (s.state === "pending") {
-      $("sumMeta").textContent = "Writing the summary…";
-      ["wins", "miss", "next"].forEach(function (id) { $(id).innerHTML = ""; $(id).appendChild(el("li", "muted", "Working…")); });
-      return;
-    }
     if (s.state === "ask") {
       lastCallName = null;
       $("sumMeta").textContent = "Save this call?";
-      $("overview").hidden = false;
-      $("overview").textContent = "This call " + s.reason + ". Do you want it recorded and saved (transcript, summary, Past calls)?";
-      ["wins", "miss", "next"].forEach(function (id) { $(id).innerHTML = ""; $(id).appendChild(el("li", "muted", "–")); });
-      $("sumOpen").hidden = true; $("sumCopy").hidden = true;
+      $("overview").textContent = "This call " + s.reason + ". Do you want it saved and broken down?";
+      $("sumOpen").hidden = true; $("sumBreakdown").hidden = true;
       $("sumKeep").textContent = "Save call"; $("sumKeep").hidden = false; $("sumSkip").hidden = false;
       return;
     }
@@ -1138,10 +1121,8 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
     if (s.state === "discarded") {
       lastCallName = null;
       $("sumMeta").textContent = "Not saved";
-      $("overview").hidden = false;
-      $("overview").textContent = "Not saved because " + s.reason + ". No files were written and no summary was generated. If this call mattered, click Save anyway.";
-      ["wins", "miss", "next"].forEach(function (id) { $(id).innerHTML = ""; $(id).appendChild(el("li", "muted", "–")); });
-      $("sumOpen").hidden = true; $("sumCopy").hidden = true; $("sumKeep").hidden = false;
+      $("overview").textContent = "Not saved because " + s.reason + ". No files were written and no breakdown was made. If this call mattered, click Save anyway.";
+      $("sumOpen").hidden = true; $("sumKeep").hidden = false;
       return;
     }
     $("sumKeep").hidden = true;
@@ -1149,41 +1130,19 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
     lastCallName = s.name || null;
     $("sumMeta").textContent = "Call length " + (meta.length || "") + " · saved in calls\\" + (s.name || "");
     $("sumOpen").hidden = !lastCallName;
-    $("sumCopy").hidden = !(lastCallName && s.state === "done");
-    if (s.state === "error") {
-      $("overview").hidden = false;
-      $("overview").textContent = "Summary unavailable: " + (s.error || "unknown error") + " The transcript and metrics were still saved.";
-      fillList("wins", []); fillList("miss", []); fillList("next", []);
-      return;
+  }
+
+  function onAftercall(d) {
+    if (d.state === "pending") {
+      $("overview").textContent = "Writing the breakdown…";
+    } else if (d.state === "ready") {
+      $("overview").textContent = "Breakdown ready (" + d.version + "). It's a draft until you review and approve it.";
+      $("sumBreakdown").hidden = false;
+      $("sumBreakdown").dataset.call = d.call;
+      acPendingBadge(1);
+    } else if (d.state === "error") {
+      $("overview").textContent = d.error || "Breakdown failed.";
     }
-    var sum = s.summary || {};
-    $("overview").hidden = !sum.overview;
-    $("overview").textContent = sum.overview || "";
-    fillList("wins", sum.key_wins);
-    fillList("miss", sum.missed_opportunities);
-    fillList("next", sum.next_steps);
-    var mlist = $("momentList");
-    mlist.innerHTML = "";
-    (sum.missed_moments || []).forEach(function (m) {
-      var d = el("div", "moment");
-      d.appendChild(el("b", null, "[" + String(m.time || "").replace(/[\[\]]/g, "") + "] " + (m.missed || "")));
-      d.appendChild(el("div", null, "\u201c" + (m.quote || "") + "\u201d"));
-      d.appendChild(el("div", "muted", "Try: \u201c" + (m.better_line || "") + "\u201d"));
-      mlist.appendChild(d);
-    });
-    $("moments").hidden = !(sum.missed_moments || []).length;
-    var tl = $("turnList");
-    tl.innerHTML = "";
-    (sum.turning_points || []).forEach(function (t) {
-      var d = el("div", "moment");
-      var head = el("b", null, "[" + String(t.time || "").replace(/[\[\]]/g, "") + "] " + (t.worked ? "Worked" : "Didn't work"));
-      head.style.color = t.worked ? "var(--good)" : "var(--warn)";
-      d.appendChild(head);
-      d.appendChild(el("div", null, t.what_happened || ""));
-      d.appendChild(el("div", "muted", "Why: " + (t.why || "")));
-      tl.appendChild(d);
-    });
-    $("turns").hidden = !(sum.turning_points || []).length;
   }
 
   // ---------------------------------------------------------------- reset
@@ -1191,38 +1150,24 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
     $("transcript").innerHTML = "";
     $("transcript").appendChild(el("div", "empty", "Listening…"));
     $("timer").textContent = "00:00";
-    $("objQuote").textContent = "Nothing yet.";
-    $("objTag").textContent = "None detected";
-    $("objTag").className = "tag";
-    $("stepAck").textContent = "Name the concern in their words.";
-    $("stepAsk").textContent = "Find out what is behind it.";
-    $("stepMove").textContent = "Propose one clear next step.";
     $("coachFeed").innerHTML = "";
-    var c = el("div", "coach-card");
-    c.appendChild(el("div", "q", "Listening"));
-    c.appendChild(el("p", "say", $("liveMode").checked ? "Your next line appears here each time the prospect finishes talking." : "Coaching appears when the prospect raises a concern or a buying signal."));
-    c.appendChild(el("div", "meta", "Or type a question above, or press the hotkey."));
-    $("coachFeed").appendChild(c);
     $("coachHistory").innerHTML = "";
+    $("qhFeed").innerHTML = '<div class="qh-empty muted">Press a button when you want a line. Nothing pops up on its own.</div>';
+    $("qhHistory").innerHTML = "";
     lastCard = null;
     setPill("latPill", "idle", "Latency: –", "latText");
-    buildBars();
-    onMetrics({ scores: {}, recommendations: [], questions: 0, objection_count: 0 });
-    $("overview").hidden = true;
-    ["wins", "miss", "next"].forEach(function (id) { $(id).innerHTML = ""; $(id).appendChild(el("li", "muted", "Nothing yet.")); });
-    $("sumMeta").textContent = "Generated when you end the call";
+    onMetrics({ questions: 0, objection_count: 0 });
+    renderLiveNotes(null);
+    $("overview").textContent = "When the call ends, the breakdown is written. You review it before it's saved or shared.";
+    $("sumMeta").textContent = "Runs when the call ends";
     renderClosing(null);
     showLand(false);
     $("landSuggest").hidden = true;
     coachPaused = false; setCoachStatus("");
-    $("moments").hidden = true;
-    $("turns").hidden = true;
     onStage({ stage: "discovery", pinned: null, label: "Cold / Discovery" });
-    $("coachingOn").checked = true;
     $("sumOpen").hidden = true;
-    $("sumCopy").hidden = true;
     $("sumKeep").hidden = true; $("sumSkip").hidden = true;
-    $("sumReview").hidden = true;
+    $("sumReview").hidden = true; $("sumBreakdown").hidden = true;
   }
 
   // ---------------------------------------------------------------- events from Python
@@ -1235,7 +1180,7 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
         $("repTitle").textContent = d.rep_title || "Sales Rep";
         $("hotkeyPill").textContent = "Hotkey: " + (d.hotkey_label || "–") + " asks about the last few seconds";
         $("onTop").checked = !!d.on_top;
-        $("liveMode").checked = d.live_mode !== false;
+        $("stageAlerts").checked = !!d.stage_alerts;
         consentMode = d.consent_mode === "dialer" ? "dialer" : "ask";
         meetConsentMode = d.meet_consent_mode === "announced" ? "announced" : "ask";
         var sel = $("mode");
@@ -1285,8 +1230,13 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
         break;
       case "audio_devices": renderAudioPick(d); break;
       case "closing": renderClosing(d); break;
-      case "bd_state": renderBd(d); break;
-      case "bd_past": onBdPast(d); break;
+      case "quick_help": onQuickHelp(d); break;
+      case "live_notes": renderLiveNotes(d); break;
+      case "aftercall": onAftercall(d); break;
+      case "ac_list": renderAcList(d); break;
+      case "ac_doc": renderAcDoc(d); break;
+      case "ac_busy": acBusy(d); break;
+      case "tr_state": renderTrends(d); break;
       case "pr_state": renderPrState(d); break;
       case "pr_review": renderReview(d); break;
       case "pr_brief": renderBrief(d); break;
@@ -1345,7 +1295,7 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
   }
   function showLand(on) {
     $("landCard").hidden = !on;
-    $("scoreCard").className = "card " + (on ? "span-7" : "span-12");
+    var sc = $("scoreCard"); if (sc) sc.className = "card " + (on ? "span-7" : "span-12");
     $("landToggle").textContent = on ? "✈ Hide Land the plane" : "✈ Land the plane";
   }
   function onLandSuggest(d) {
@@ -1406,9 +1356,9 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
         send("set_stage", { stage: b.getAttribute("data-stage") });
       });
     });
-    $("coachingOn").addEventListener("change", function () {
-      if (callState !== "live" && callState !== "paused") { this.checked = true; return; }
-      send("coaching", { on: this.checked });
+    $("stageAlerts").addEventListener("change", function () {
+      send("stage_alerts", { on: this.checked });
+      toast(this.checked ? "Stage alerts on: at most one card each time the call changes stage." : "Stage alerts off: no automatic cards.");
     });
     $("landToggle").addEventListener("click", function () {
       var on = $("landCard").hidden;
@@ -1435,177 +1385,595 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
   function setView(v) {
     var live = v === "live";
     ["callRow", "stageRow", "healthbar", "liveView", "footer"].forEach(function (id) { var n = $(id); if (n) n.hidden = !live; });
-    $("bdView").hidden = v !== "breakdown";
-    $("prView").hidden = v !== "prospects";
-    $("libView").hidden = v !== "library";
+    [["bdView", "breakdown", "tabBd"], ["prView", "prospects", "tabPr"], ["libView", "library", "tabLib"],
+     ["trView", "trends", "tabTr"]].forEach(function (x) {
+      $(x[0]).hidden = v !== x[1];
+      $(x[2]).className = v === x[1] ? "on" : "";
+    });
     $("tabLive").className = live ? "on" : "";
-    $("tabBd").className = v === "breakdown" ? "on" : "";
-    $("tabPr").className = v === "prospects" ? "on" : "";
-    $("tabLib").className = v === "library" ? "on" : "";
-    if (v === "breakdown") send("bd_init");
+    if (v === "breakdown") send("ac_list");
     if (v === "prospects") send("pr_init");
     if (v === "library") send("lib_init");
+    if (v === "trends") send("tr_init", { rep: $("trRep").value || null });
   }
-  function bdStatusPill(s) {
-    return { active: ["Active", ""], needs_training: ["🚩 Needs training", "warn"], mastered: ["✓ Mastered", "good"] }[s] || [s, ""];
-  }
-  function renderBd(d) {
-    bdState = d;
-    if (document.activeElement !== $("bdRep")) $("bdRep").value = d.rep || "";
-    // calls
-    var list = $("bdCalls");
-    list.innerHTML = "";
-    (d.calls || []).forEach(function (c) {
-      var row = el("div", "bd-call");
-      var top = el("div", "bd-call-top");
-      top.appendChild(el("strong", null, c.title));
-      top.appendChild(el("span", "muted", c.source + (c.minutes ? " · " + c.minutes + " min" : "")));
-      var rm = el("button", "btn small", "Remove"); rm.type = "button";
-      rm.addEventListener("click", function () { send("bd_remove", { id: c.id }); });
-      top.appendChild(rm);
-      row.appendChild(top);
-      if ((c.speakers || []).length > 1 && !(c.speakers.length === 2 && c.speakers.some(function (s) { return s.label === "Rep"; }))) {
-        var who = el("label", "bd-who");
-        who.appendChild(document.createTextNode("Which speaker is the rep? "));
-        var sel = el("select", "select");
-        c.speakers.forEach(function (s) {
-          var o = el("option", null, s.label + (s.sample ? ": “" + s.sample.slice(0, 70) + "…”" : ""));
-          o.value = s.label; if (s.label === c.rep) o.selected = true; sel.appendChild(o);
-        });
-        sel.addEventListener("change", function () { send("bd_speaker", { id: c.id, label: sel.value }); });
-        who.appendChild(sel);
-        row.appendChild(who);
-      }
-      list.appendChild(row);
-    });
-    (d.pending || []).forEach(function (p) { list.appendChild(el("div", "bd-call muted", p.path + ": " + p.status)); });
-    if (!list.children.length) list.appendChild(el("p", "muted", "Add one or more calls: recordings (MP3, M4A, WAV…), transcripts (.txt), or calls from Past calls."));
-    $("bdAnalyze").disabled = !d.can_analyze;
-    $("bdAnalyze").textContent = d.busy || ("Break down " + ((d.calls || []).length || "") + " call" + ((d.calls || []).length === 1 ? "" : "s"));
-    $("bdBusy").textContent = d.busy || "";
-    // plan
-    var pl = $("bdPlan");
-    pl.innerHTML = "";
-    (d.plan || []).forEach(function (s) {
-      var it = el("div", "bd-step");
-      var pill = bdStatusPill(s.status);
-      it.appendChild(el("span", "tag " + pill[1], pill[0]));
-      it.appendChild(el("div", null, s.text));
-      if ((s.history || []).length) it.appendChild(el("small", "muted", "Checked " + s.history.length + "×: " + s.history.map(function (h) { return h.status.replace("_", " "); }).join(" → ")));
-      pl.appendChild(it);
-    });
-    if (!pl.children.length) pl.appendChild(el("p", "muted", "No action steps yet. Finish a breakdown to get your first ones."));
-    var hist = $("bdHistory");
-    hist.innerHTML = "";
-    (d.history || []).forEach(function (h) { hist.appendChild(el("div", "muted", h.date + " · " + h.calls + " call" + (h.calls === 1 ? "" : "s") + (h.finished ? " · finished" : ""))); });
-    renderBdResults(d);
-  }
-  function moment(m, good) {
-    var d = el("div", "bd-moment " + (good ? "good" : "fix"));
-    d.appendChild(el("b", null, "[" + m.time + "] " + String(m.category || "").replace(/_/g, " ")));
-    d.appendChild(el("div", null, "“" + m.quote + "”"));
-    if (good) d.appendChild(el("div", "muted", m.why));
-    else {
-      d.appendChild(el("div", "muted", m.issue));
-      d.appendChild(el("div", null, "Try: “" + m.try_instead + "”"));
-    }
-    return d;
-  }
-  function reflectBox(key, placeholder) {
-    var ta = el("textarea", "bd-take");
-    ta.placeholder = placeholder;
-    ta.value = (bdState.reflections || {})[key] || "";
-    ta.disabled = !!bdState.final;
-    ta.addEventListener("blur", function () { send("bd_reflect", { key: key, text: ta.value }); });
-    return ta;
-  }
-  function renderBdResults(d) {
-    var box = $("bdResults");
-    box.innerHTML = "";
-    var a = d.analysis;
-    $("bdResultsCard").hidden = !a;
-    if (!a) return;
-    if (a.overview) box.appendChild(el("p", "overview", a.overview));
-    if ((a.step_progress || []).length) {
-      box.appendChild(el("h3", null, "Progress on your earlier action steps"));
-      a.step_progress.forEach(function (p) {
-        var cls = { improved: "good", partial: "", not_yet: "warn", no_opportunity: "" }[p.status] || "";
-        var r = el("div", "bd-progress");
-        r.appendChild(el("span", "tag " + cls, p.status.replace("_", " ")));
-        r.appendChild(el("span", null, p.step + (p.evidence ? ": " + p.evidence : "") + (p.time ? " [" + p.time + "]" : "")));
-        box.appendChild(r);
-      });
-      (d.changes || []).forEach(function (c) {
-        box.appendChild(el("div", "bd-change", (c.to === "mastered" ? "✓ Mastered: " : c.to === "needs_training" ? "🚩 Needs more coaching: " : "Back on track: ") + c.text));
-      });
-    }
-    (a.calls || []).forEach(function (c) {
-      box.appendChild(el("h3", null, c.title));
-      var cols = el("div", "bd-cols");
-      var g = el("div"); g.appendChild(el("div", "bd-col-h good", "What worked"));
-      (c.strengths || []).forEach(function (m) { g.appendChild(moment(m, true)); });
-      var f = el("div"); f.appendChild(el("div", "bd-col-h fix", "What to improve · add your take"));
-      (c.improvements || []).forEach(function (m) {
-        f.appendChild(moment(m, false));
-        f.appendChild(reflectBox(String(m.id), "Why did you say it this way? What do you think would have worked better?"));
-      });
-      cols.appendChild(g); cols.appendChild(f);
-      box.appendChild(cols);
-    });
-    if ((a.patterns || []).length) {
-      box.appendChild(el("h3", null, "Patterns across calls"));
-      var ul = el("ul"); a.patterns.forEach(function (p) { ul.appendChild(el("li", null, p)); }); box.appendChild(ul);
-    }
-    box.appendChild(el("h3", null, "Your thoughts on these calls"));
-    box.appendChild(reflectBox("general", "Anything else? What were you going for, what felt off, what do you want to work on?"));
-    var fin = d.final;
-    if (!fin) {
-      var b = el("button", "btn primary", d.busy && d.busy.indexOf("action") !== -1 ? d.busy : "Finish: get my action steps");
-      b.type = "button"; b.disabled = !!d.busy;
-      b.addEventListener("click", function () {
-        Array.prototype.forEach.call(document.querySelectorAll(".bd-take"), function (t) { t.blur(); });
-        setTimeout(function () { send("bd_finalize"); }, 150);
-      });
-      box.appendChild(b);
-      return;
-    }
-    box.appendChild(el("h3", null, "Coach's response"));
-    box.appendChild(el("p", null, fin.response_to_rep));
-    box.appendChild(el("h3", null, "Your action steps for the next calls"));
-    var ol = el("ol", "bd-steps");
-    (fin.action_steps || []).forEach(function (s) {
-      var li = el("li");
-      li.appendChild(el("strong", null, s.step));
-      li.appendChild(el("div", "muted", "Why: " + s.why));
-      li.appendChild(el("div", null, "Practice: " + s.how_to_practice));
-      li.appendChild(el("div", "muted", "Success looks like: " + s.success_looks_like));
-      ol.appendChild(li);
-    });
-    box.appendChild(ol);
-    (fin.training_flags || []).forEach(function (t) { box.appendChild(el("div", "bd-change", "🚩 Needs more coaching: " + t.area + ". " + t.reason)); });
-    box.appendChild(el("p", "muted", "Saved to " + d.rep + "'s action plan. Next time, the coach checks whether these improved."));
-  }
+  // ---------------------------------------------------------------- tabs
   function wireBd() {
     $("tabLive").addEventListener("click", function () { setView("live"); });
     $("tabBd").addEventListener("click", function () { setView("breakdown"); });
     $("tabPr").addEventListener("click", function () { setView("prospects"); });
     $("tabLib").addEventListener("click", function () { setView("library"); });
-    $("bdRep").addEventListener("change", function () { send("bd_set_rep", { rep: this.value }); });
-    $("bdAddFiles").addEventListener("click", function () { send("bd_add_files"); });
-    $("bdAddPast").addEventListener("click", function () { send("bd_past_list"); });
-    $("bdPastSel").addEventListener("change", function () { if (this.value) { send("bd_add_past", { name: this.value }); this.value = ""; } });
-    $("bdAnalyze").addEventListener("click", function () { send("bd_analyze"); });
-    $("bdNew").addEventListener("click", function () { send("bd_new"); });
-    $("bdFolder").addEventListener("click", function () { send("bd_open_folder"); });
+    $("tabTr").addEventListener("click", function () { setView("trends"); });
+    $("acUpload").addEventListener("click", function () { send("ac_upload"); });
+    $("acSearch").addEventListener("input", function () { renderAcList(acState); });
+    $("acFilter").addEventListener("change", function () { renderAcList(acState); });
+    $("sumBreakdown").addEventListener("click", function () {
+      setView("breakdown");
+      if (this.dataset.call) send("ac_open", { call: this.dataset.call });
+    });
+    $("trRep").addEventListener("change", function () { send("tr_init", { rep: this.value }); });
+    // Quick Help
+    Array.prototype.forEach.call(document.querySelectorAll("[data-qh]"), function (b) {
+      b.addEventListener("click", function () { quickHelp(b.getAttribute("data-qh")); });
+    });
+    function ask() {
+      var q = $("qhAsk").value.trim();
+      if (!q) { $("qhAsk").focus(); return; }
+      $("qhAsk").value = "";
+      quickHelp("ask", q);
+    }
+    $("qhAskBtn").addEventListener("click", ask);
+    $("qhAsk").addEventListener("keydown", function (e) { if (e.key === "Enter") ask(); });
+    // Live notes
+    var sel = $("lnSection");
+    LN_SECTIONS.forEach(function (x) { if (x[0] !== "questions") { var o = el("option", null, x[1]); o.value = x[0]; sel.appendChild(o); } });
+    function addNote() {
+      var t = $("lnText").value.trim();
+      if (!t) return;
+      if (callState !== "live" && callState !== "paused") { toast("Notes are taken during a call."); return; }
+      $("lnText").value = "";
+      send("note_add", { section: sel.value, text: t });
+    }
+    $("lnAddBtn").addEventListener("click", addNote);
+    $("lnText").addEventListener("keydown", function (e) { if (e.key === "Enter") addNote(); });
+    renderLiveNotes(null);
+    setListening();
   }
-  function onBdPast(d) {
-    var sel = $("bdPastSel");
+
+  // ---------------------------------------------------------------- Quick Help
+  var qhCurrent = null;
+  function setListening() {
+    var on = callState === "live", paused = callState === "paused";
+    setPill("listenPill", on ? "ok" : paused ? "warn" : "idle",
+            on ? "Listening" : paused ? "Paused" : callState === "ending" ? "Wrapping up" : "Not listening", "listenText");
+    Array.prototype.forEach.call(document.querySelectorAll("[data-qh]"), function (b) { b.disabled = !(on || paused); });
+    $("qhAskBtn").disabled = !(on || paused);
+  }
+  function quickHelp(kind, question) {
+    if (callState !== "live" && callState !== "paused") { toast("Quick Help works during a call."); return; }
+    send("quick_help", { kind: kind, question: question || "" });
+  }
+  function onQuickHelp(d) {
+    var feed = $("qhFeed");
+    if (d.state === "pending") {
+      if (qhCurrent && qhCurrent.say) pushQhHistory(qhCurrent);
+      qhCurrent = { id: d.id, label: d.label };
+      feed.innerHTML = "";
+      var w = el("div", "qh-card pending");
+      w.appendChild(el("div", "q", d.label));
+      w.appendChild(el("div", "muted", "Thinking…"));
+      feed.appendChild(w);
+      return;
+    }
+    if (!qhCurrent || qhCurrent.id !== d.id) return;          // an older request
+    if (d.state === "error" || d.state === "empty") {
+      feed.innerHTML = "";
+      var e = el("div", "qh-card");
+      e.appendChild(el("div", "q", d.label));
+      e.appendChild(el("div", "muted", d.state === "error" ? (d.error || "Coach unavailable") :
+        (d.kind === "question" ? "No line: it would have been a close. Use “Question: close” when you're ready." : "No line this time. Try again in a moment.")));
+      feed.appendChild(e);
+      qhCurrent = null;
+      return;
+    }
+    if (!d.say) return;                                     // never an empty card
+    qhCurrent = d;
+    feed.innerHTML = "";
+    var c = el("div", "qh-card" + (d.kind === "close" ? " close" : "") + (d.kind === "stage" ? " stage" : ""));
+    c.appendChild(el("div", "q", d.label));
+    var say = el("p", "say");
+    say.appendChild(el("span", "say-label", "Say this"));
+    say.appendChild(document.createTextNode(d.say));
+    c.appendChild(say);
+    if (d.note) c.appendChild(el("div", "qh-note", d.note));
+    if (d.state === "done" && d.latency_ms != null) c.appendChild(el("div", "latency", (d.latency_ms / 1000).toFixed(1) + "s"));
+    feed.appendChild(c);
+  }
+  function pushQhHistory(d) {
+    var h = $("qhHistory");
+    var r = el("div", "qh-old");
+    r.appendChild(el("b", null, d.label + ": "));
+    r.appendChild(document.createTextNode(d.say));
+    h.insertBefore(r, h.firstChild);
+    while (h.children.length > 4) h.removeChild(h.lastChild);
+  }
+
+  // ---------------------------------------------------------------- live notes
+  var LN_SECTIONS = [["business", "Business"], ["marketing", "Marketing today"], ["pain", "Pain and goals"],
+    ["decision", "Decision and money"], ["objections", "Objections"], ["questions", "Questions asked"],
+    ["commitments", "Commitments"], ["moments", "Moments"]];
+  var LN_TAGS = { hesitation: "Hesitation", buying_signal: "Buying signal", side_conversation: "Side conversation", strong_interest: "Strong interest" };
+  function jumpLine(id) {
+    var row = document.getElementById("line-" + id);
+    if (!row) { toast("That line isn't on screen."); return; }
+    row.scrollIntoView({ block: "center" });
+    row.classList.remove("hit"); void row.offsetWidth; row.classList.add("hit");
+  }
+  function renderLiveNotes(d) {
+    var box = $("lnSections");
+    box.innerHTML = "";
+    var secs = d ? d.sections : LN_SECTIONS.map(function (x) { return { key: x[0], label: x[1], entries: [] }; });
+    var q = (d && d.questions) || { open: 0, closed: 0, total: 0 };
+    var any = false;
+    secs.forEach(function (sec) {
+      var g = el("div", "ln-sec");
+      var h = el("div", "ln-h", sec.label);
+      if (sec.key === "questions") h.appendChild(el("span", "ln-count", q.total + " · " + q.open + " open · " + q.closed + " closed"));
+      else if (sec.entries.length) h.appendChild(el("span", "ln-count", String(sec.entries.length)));
+      g.appendChild(h);
+      sec.entries.forEach(function (e) {
+        any = true;
+        var r = el("div", "ln-row" + (e.edited_by === "rep" ? " mine" : "") + (e.side ? " side" : ""));
+        var t = el("button", "ln-time", e.time);
+        t.type = "button";
+        t.title = e.line ? "Show this line in the transcript" : "Added by you";
+        t.addEventListener("click", function () { if (e.line) jumpLine(e.line); });
+        r.appendChild(t);
+        if (e.tag) r.appendChild(el("span", "ln-tag " + e.tag, LN_TAGS[e.tag] || e.tag));
+        var txt = el("span", "ln-text", e.text);
+        txt.title = "Click to edit";
+        txt.addEventListener("click", function () { editNote(r, e); });
+        r.appendChild(txt);
+        if (e.edited_by === "rep") r.appendChild(el("span", "ln-mine", "yours"));
+        g.appendChild(r);
+      });
+      if (sec.entries.length || sec.key === "questions") box.appendChild(g);
+    });
+    if (!any && !(q.total)) box.appendChild(el("p", "muted ln-empty", "Notes appear here during the call, each linked to its line in the transcript. Click a note to edit it."));
+  }
+  function editNote(row, e) {
+    if (row.querySelector("textarea")) return;
+    var ta = el("textarea", "ln-edit"); ta.value = e.text; ta.rows = 2;
+    var bar = el("div", "ln-edit-bar");
+    var save = el("button", "btn small primary", "Save"), rm = el("button", "btn small", "Remove"), cancel = el("button", "btn small", "Cancel");
+    [save, rm, cancel].forEach(function (b) { b.type = "button"; bar.appendChild(b); });
+    row.appendChild(ta); row.appendChild(bar); ta.focus();
+    save.addEventListener("click", function () { send("note_edit", { id: e.id, text: ta.value }); });
+    rm.addEventListener("click", function () { send("note_edit", { id: e.id, remove: true }); });
+    cancel.addEventListener("click", function () { ta.remove(); bar.remove(); });
+  }
+
+  // ---------------------------------------------------------------- Breakdowns tab
+  var acState = { calls: [] }, acDoc = null, acBusyCalls = {};
+  var AC_STATUS = { none: ["No breakdown", ""], working: ["Working…", "warn"], review: ["Needs review", "warn"],
+                    choose: ["Choose a version", "warn"], approved: ["Approved", "good"] };
+  function acPendingBadge(n) {
+    var b = $("bdBadge");
+    var count = n != null ? n : (acState.calls || []).filter(function (c) { return c.status === "review" || c.status === "choose"; }).length;
+    b.hidden = !count; b.textContent = count;
+  }
+  function renderAcList(d) {
+    acState = d || acState;
+    var list = $("acList"); list.innerHTML = "";
+    var q = $("acSearch").value.trim().toLowerCase(), f = $("acFilter").value;
+    var rows = (acState.calls || []).filter(function (c) {
+      return (!f || c.status === f) && (!q || (c.title + " " + c.name).toLowerCase().indexOf(q) >= 0);
+    });
+    if (!rows.length) list.appendChild(el("p", "muted", (acState.calls || []).length ? "No calls match." : "No saved calls yet."));
+    rows.forEach(function (c) {
+      var st = AC_STATUS[acBusyCalls[c.name] ? "working" : c.status] || [c.status, ""];
+      var b = el("button", "ac-item" + (acDoc && acDoc.call === c.name ? " on" : ""));
+      b.type = "button";
+      b.appendChild(el("b", null, c.title));
+      b.appendChild(el("small", "muted", (c.started || c.name).slice(0, 16).replace("T", " ") + (c.length ? " · " + c.length : "")));
+      b.appendChild(el("span", "ac-chip " + st[1], st[0]));
+      b.addEventListener("click", function () { send("ac_open", { call: c.name }); });
+      list.appendChild(b);
+    });
+    acPendingBadge();
+  }
+  function acBusy(d) {
+    acBusyCalls[d.call] = d.busy;
+    renderAcList(acState);
+    if (acDoc && acDoc.call === d.call) $("acMeta").textContent = d.busy ? "Writing a new version…" : "";
+  }
+  function acEdit(path, value) {
+    send("ac_edit", { call: acDoc.call, path: path, value: value, rev: acDoc.index.rev });
+  }
+  function editable(text, path, opts) {
+    opts = opts || {};
+    var span = el("span", "ac-edit" + (text ? "" : " ac-blank"), text || opts.placeholder || "–");
+    if (acDoc.viewing) return span;
+    span.title = "Click to edit";
+    span.tabIndex = 0;
+    function open() {
+      var ta = el(opts.single ? "input" : "textarea", "ac-input");
+      ta.value = text || "";
+      if (!opts.single) ta.rows = Math.min(5, Math.max(2, Math.ceil((text || "").length / 70)));
+      var wrap = el("span", "ac-editing");
+      var save = el("button", "btn small primary", "Save"), cancel = el("button", "btn small", "Cancel");
+      save.type = cancel.type = "button";
+      wrap.appendChild(ta); wrap.appendChild(save); wrap.appendChild(cancel);
+      span.replaceWith(wrap); ta.focus();
+      save.addEventListener("click", function () { acEdit(path, ta.value.trim()); });
+      cancel.addEventListener("click", function () { wrap.replaceWith(span); });
+    }
+    span.addEventListener("click", open);
+    span.addEventListener("keydown", function (e) { if (e.key === "Enter") open(); });
+    return span;
+  }
+  function tchip(ref) {
+    if (!ref) return el("span");
+    var b = el("button", "ev-chip", ref.time);
+    b.type = "button";
+    b.title = "Show " + ref.id + " in the transcript below";
+    b.addEventListener("click", function () { acJump(ref.id); });
+    return b;
+  }
+  function acJump(id) {
+    var box = $("acTurns");
+    if (!box) return;
+    box.hidden = false;
+    var r = document.getElementById("act-" + id);
+    if (!r) return;
+    Array.prototype.forEach.call(box.querySelectorAll(".hit"), function (n) { n.classList.remove("hit"); });
+    r.classList.add("hit"); r.scrollIntoView({ block: "center" });
+  }
+  function acSection(main, title, hint) {
+    var s = el("div", "ac-sec");
+    var h = el("h3", null, title);
+    if (hint) h.appendChild(el("span", "muted", " " + hint));
+    s.appendChild(h);
+    main.appendChild(s);
+    return s;
+  }
+  function renderAcDoc(d) {
+    acDoc = d;
+    renderAcList(acState);
+    var main = $("acMain"); main.innerHTML = "";
+    $("acm-h").textContent = "Breakdown";
+    $("acMeta").textContent = acBusyCalls[d.call] ? "Writing a new version…" : "";
+    if (!d.data) {
+      main.appendChild(el("p", "muted", "No breakdown for this call yet."));
+      var g = el("button", "btn primary", "Write the breakdown"); g.type = "button";
+      g.addEventListener("click", function () { send("ac_regenerate", { call: d.call }); });
+      main.appendChild(g);
+      return;
+    }
+    var x = d.data, idx = d.index;
+    var cur = idx.versions.filter(function (v) { return v.id === (d.viewing || idx.current); })[0] || {};
+    $("acm-h").textContent = x.title || d.call;
+    $("acMeta").textContent = (x.date || "") + (x.length ? " · " + x.length : "") + (x.rep ? " · " + x.rep : "");
+
+    // Versions and status
+    var bar = el("div", "ac-bar");
+    var st = AC_STATUS[d.status] || [d.status, ""];
+    bar.appendChild(el("span", "ac-chip " + st[1], d.viewing ? "Viewing " + d.viewing : st[0]));
+    var vs = el("select", "select ac-ver");
+    idx.versions.forEach(function (v) {
+      var o = el("option", null, v.id + " · " + (v.human_edited ? "edited by you (" + v.edits + ")" : "generated") +
+        (v.approved ? " · approved" : "") + (v.id === idx.current ? " · current" : ""));
+      o.value = v.id; vs.appendChild(o);
+    });
+    vs.value = d.viewing || idx.current;
+    vs.addEventListener("change", function () {
+      if (vs.value === idx.current) send("ac_open", { call: d.call });
+      else send("ac_view_version", { call: d.call, version: vs.value });
+    });
+    bar.appendChild(vs);
+    var regen = el("button", "btn small", "Regenerate"); regen.type = "button";
+    regen.title = "Writes a new version. If you've edited this one, your edits are kept and you choose which to keep.";
+    regen.addEventListener("click", function () { send("ac_regenerate", { call: d.call }); });
+    bar.appendChild(regen);
+    var of = el("button", "btn small", "Open folder"); of.type = "button";
+    of.addEventListener("click", function () { send("ac_open_file", { call: d.call }); });
+    bar.appendChild(of);
+    main.appendChild(bar);
+
+    if (idx.choice_pending) {
+      var ch = el("div", "ac-choose");
+      ch.appendChild(el("b", null, "A new version was saved beside your edited one. Which do you want to keep?"));
+      idx.versions.slice(-2).concat(idx.versions.filter(function (v) { return v.id === idx.current; })).filter(function (v, i, a) {
+        return a.indexOf(v) === i; }).forEach(function (v) {
+        var k = el("button", "btn small" + (v.id === idx.current ? "" : " primary"),
+          "Keep " + v.id + (v.human_edited ? " (your edits)" : " (new)")); k.type = "button";
+        k.addEventListener("click", function () { send("ac_choose", { call: d.call, version: v.id, rev: idx.rev }); });
+        ch.appendChild(k);
+      });
+      main.appendChild(ch);
+    }
+    if (d.viewing) main.appendChild(el("p", "muted", "You're viewing " + d.viewing + " (read-only). Choose it above or keep the current one."));
+
+    // 1. Result
+    var r = x.result || {};
+    var s1 = acSection(main, "1. Result");
+    var line = el("div", "ac-result");
+    line.appendChild(el("span", "ac-chip", "Stage: " + (r.stage || "unknown")));
+    line.appendChild(el("span", "ac-chip " + (r.next_step_agreed ? "good" : "warn"), r.next_step_agreed ? "Next step agreed" : "No next step agreed"));
+    s1.appendChild(line);
+    var rr = el("div", "ac-row");
+    rr.appendChild(el("span", "ac-k", "Next step"));
+    rr.appendChild(editable(r.next_step, ["result", "next_step"], { single: true, placeholder: "None" }));
+    s1.appendChild(rr);
+    var rb = el("div", "ac-row");
+    rb.appendChild(el("span", "ac-k", "Biggest reason"));
+    rb.appendChild(editable(r.biggest_reason, ["result", "biggest_reason"]));
+    (r.cites || []).forEach(function (c) { rb.appendChild(tchip(c)); });
+    s1.appendChild(rb);
+
+    // 2. Timeline
+    var s2 = acSection(main, "2. Timeline");
+    if (!(x.segments || []).length) s2.appendChild(el("p", "muted", "None."));
+    (x.segments || []).forEach(function (sg, i) {
+      var row = el("div", "ac-seg");
+      var head = el("div", "ac-seg-h");
+      head.appendChild(tchip(sg.start)); head.appendChild(el("span", "muted", "–")); head.appendChild(tchip(sg.end));
+      head.appendChild(el("b", null, sg.label));
+      if (sg.rating) head.appendChild(el("span", "ac-chip " + (sg.rating === "worked" ? "good" : sg.rating === "mixed" ? "" : "warn"),
+        sg.rating.charAt(0).toUpperCase() + sg.rating.slice(1)));
+      row.appendChild(head);
+      row.appendChild(editable(sg.what_happened, ["segments", i, "what_happened"]));
+      if (sg.rating || sg.reason) {
+        var why = el("div", "ac-why");
+        why.appendChild(el("span", "muted", "Why: "));
+        why.appendChild(editable(sg.reason, ["segments", i, "reason"]));
+        (sg.cites || []).forEach(function (c) { why.appendChild(tchip(c)); });
+        row.appendChild(why);
+      }
+      s2.appendChild(row);
+    });
+
+    // 3. Key moments
+    var s3 = acSection(main, "3. Key moments");
+    if (!(x.key_moments || []).length) s3.appendChild(el("p", "muted", "None."));
+    (x.key_moments || []).forEach(function (m, i) {
+      var row = el("div", "ac-moment");
+      var head = el("div", "ac-seg-h");
+      head.appendChild(tchip(m));
+      head.appendChild(el("span", "ln-tag " + m.type, m.label));
+      head.appendChild(el("span", "muted", m.speaker));
+      row.appendChild(head);
+      row.appendChild(el("div", "ac-quote", "\u201c" + m.quote + "\u201d"));
+      var nx = el("div", "ac-why");
+      nx.appendChild(el("span", "muted", "Then: "));
+      nx.appendChild(editable(m.what_happened_next, ["key_moments", i, "what_happened_next"]));
+      if (m.next) nx.appendChild(tchip(m.next));
+      row.appendChild(nx);
+      s3.appendChild(row);
+    });
+
+    // 4. Metrics
+    var s4 = acSection(main, "4. Metrics");
+    var mt = x.metrics || {}, tr = mt.talk_ratio || {}, qs = mt.questions || {};
+    var grid = el("div", "mini-scores");
+    function tile(label, val, sub) { var t = el("div"); t.appendChild(el("b", null, val == null ? "–" : String(val))); t.appendChild(el("span", null, label + (sub ? " · " + sub : ""))); grid.appendChild(t); }
+    tile("Talk ratio", tr.rep_pct == null ? null : tr.rep_pct + " : " + tr.prospect_pct, "rep : prospect");
+    tile("Questions", qs.total, (qs.open || 0) + " open · " + (qs.closed || 0) + " closed");
+    tile("Pace", mt.pace_wpm, "words/min");
+    tile("Objections handled", (mt.objections_handled || 0) + " of " + (mt.objections_raised || 0), (mt.objections_partly || 0) + " partly");
+    s4.appendChild(grid);
+    (mt.objections || []).forEach(function (o) {
+      var row = el("div", "ac-why");
+      row.appendChild(tchip(o.raised));
+      row.appendChild(el("b", null, o.objection + ". "));
+      row.appendChild(el("span", null, "Response: " + (o.response || "–") + " "));
+      if (o.response_at) row.appendChild(tchip(o.response_at));
+      row.appendChild(el("span", "ac-chip " + (o.handled === "handled" ? "good" : "warn"), o.handled));
+      s4.appendChild(row);
+    });
+
+    // 5. Follow-up checklist
+    var s5 = acSection(main, "5. Follow-up checklist");
+    if (!(x.followups || []).length) s5.appendChild(el("p", "muted", "None."));
+    (x.followups || []).forEach(function (f, i) {
+      var row = el("div", "ac-fu");
+      var cb = el("input"); cb.type = "checkbox"; cb.checked = !!f.done; cb.disabled = !!d.viewing;
+      cb.addEventListener("change", function () { acEdit(["followups", i, "done"], cb.checked); });
+      row.appendChild(cb);
+      row.appendChild(el("span", "ac-chip", f.label));
+      row.appendChild(editable(f.item, ["followups", i, "item"], { single: true }));
+      var due = el("span", "muted", " by ");
+      row.appendChild(due);
+      row.appendChild(editable(f.due, ["followups", i, "due"], { single: true, placeholder: "no date said" }));
+      (f.cites || []).forEach(function (c) { row.appendChild(tchip(c)); });
+      s5.appendChild(row);
+    });
+    if ((x.dropped || []).length) main.appendChild(el("p", "muted ac-dropped", (x.dropped.length) + " claim" + (x.dropped.length === 1 ? "" : "s") +
+      " without a matching line in the transcript " + (x.dropped.length === 1 ? "was" : "were") + " left out."));
+
+    // HubSpot summary
+    var hs = x.hubspot || {};
+    var s6 = acSection(main, "HubSpot call summary", d.hubspot_write ? "(written only after you approve)" : "(HubSpot write is off)");
+    if (hs.error) s6.appendChild(el("p", "muted", hs.error));
+    else {
+      s6.appendChild(el("pre", "plain ac-hs", d.hubspot_body || ""));
+      var rec = hs.record || { object: "contact", id: "" };
+      var hr = el("div", "ac-row");
+      hr.appendChild(el("span", "ac-k", "HubSpot record"));
+      var ob = el("select", "select"); ["contact", "deal"].forEach(function (k) { var o = el("option", null, k); o.value = k; ob.appendChild(o); });
+      ob.value = rec.object || "contact"; ob.disabled = !!d.viewing;
+      ob.addEventListener("change", function () { acEdit(["hubspot", "record"], { object: ob.value, id: rec.id || "" }); });
+      hr.appendChild(ob);
+      hr.appendChild(el("span", "muted", " ID "));
+      hr.appendChild(editable(rec.id, ["hubspot", "record", "id"], { single: true, placeholder: "record ID (numbers)" }));
+      s6.appendChild(hr);
+      var hsEdit = el("div", "ac-why");
+      hsEdit.appendChild(el("span", "muted", "Their goal: "));
+      hsEdit.appendChild(editable((hs.stated_goal || {}).quote, ["hubspot", "stated_goal", "quote"]));
+      s6.appendChild(hsEdit);
+    }
+
+    // Live notes from the call
+    if ((x.notes || []).length) {
+      var s7 = acSection(main, "Live notes from the call");
+      x.notes.forEach(function (n, i) {
+        if (n.removed) return;
+        var row = el("div", "ln-row" + (n.edited_by === "rep" ? " mine" : ""));
+        row.appendChild(el("span", "ln-time", n.time));
+        if (n.tag) row.appendChild(el("span", "ln-tag " + n.tag, LN_TAGS[n.tag] || n.tag));
+        row.appendChild(editable(n.text, ["notes", i, "text"], { single: true }));
+        s7.appendChild(row);
+      });
+    }
+
+    // Approve
+    var foot = el("div", "ac-foot");
+    var hsBox = el("label", "switch");
+    var hsCb = el("input"); hsCb.type = "checkbox"; hsCb.disabled = !d.hubspot_write || !!hs.error;
+    hsBox.appendChild(hsCb); hsBox.appendChild(document.createTextNode(" Write the summary to HubSpot"));
+    hsBox.title = d.hubspot_write ? "Adds a note to the HubSpot record above" : "Off. Turn on hubspot.enabled and hubspot.write_call_summaries in config.yaml";
+    foot.appendChild(hsBox);
+    var drv = d.drive || {};
+    foot.appendChild(el("span", "muted", drv.enabled ? (drv.connected ? "Google Drive: your folder + master folder" : "Google Drive: sign-in opens on approve") : "Google Drive: off"));
+    var ap = el("button", "btn primary", cur.approved ? "Approved · approve again" : "Approve and save");
+    ap.type = "button";
+    ap.disabled = !!idx.choice_pending || !!d.viewing;
+    ap.title = idx.choice_pending ? "Choose which version to keep first" : "Saves the Word and PDF copies and records this call's statistics";
+    ap.addEventListener("click", function () { send("ac_approve", { call: d.call, rev: idx.rev, hubspot: hsCb.checked }); });
+    foot.appendChild(ap);
+    main.appendChild(foot);
+
+    // Outputs + edit log + transcript
+    var outs = idx.log.filter(function (l) { return l.action === "outputs"; });
+    if (outs.length) {
+      var o = outs[outs.length - 1].detail, ob2 = el("div", "ac-bar");
+      ob2.appendChild(el("span", "muted", "Saved: "));
+      ["docx", "pdf"].forEach(function (k) {
+        var b = el("button", "btn small", k === "docx" ? "Open Word copy" : "Open PDF"); b.type = "button";
+        b.addEventListener("click", function () { send("ac_open_file", { call: d.call, path: o[k] }); });
+        ob2.appendChild(b);
+      });
+      main.appendChild(ob2);
+    }
+    var det = el("details", "ac-log");
+    det.appendChild(el("summary", null, "Edit history (" + idx.log.length + ")"));
+    idx.log.slice().reverse().forEach(function (l) {
+      var what = l.action === "edit" ? "edited " + (l.path || []).join(" › ") + ": \u201c" + String(l.old == null ? "" : typeof l.old === "object" ? JSON.stringify(l.old) : l.old).slice(0, 60) +
+        "\u201d → \u201c" + String(typeof l.new === "object" ? JSON.stringify(l.new) : l.new).slice(0, 60) + "\u201d"
+        : l.action + (l.detail ? ": " + (typeof l.detail === "object" ? (l.detail.reason || l.detail.version || l.detail.error || "done") : l.detail) : "");
+      det.appendChild(el("div", "ac-log-row", l.when.replace("T", " ") + " · " + l.who + " · " + what));
+    });
+    main.appendChild(det);
+    var tdet = el("details", "ac-log");
+    tdet.appendChild(el("summary", null, "Transcript (" + (d.turns || []).length + " lines)"));
+    var tbox = el("div", "pr-turns"); tbox.id = "acTurns";
+    (d.turns || []).forEach(function (t) {
+      var r2 = el("div", "pr-turn"); r2.id = "act-" + t.id;
+      r2.appendChild(el("span", "muted", t.time + " "));
+      r2.appendChild(el("b", null, t.speaker + ": "));
+      r2.appendChild(document.createTextNode(t.text));
+      tbox.appendChild(r2);
+    });
+    tdet.appendChild(tbox);
+    main.appendChild(tdet);
+    var oldJump = acJump;
+    acJump = function (id) { tdet.open = true; oldJump(id); };
+  }
+
+  // ---------------------------------------------------------------- Trends tab
+  var TR_MOMENT = { hesitation: "Hesitations", buying_signal: "Buying signals", side_conversation: "Side conversations", strong_interest: "Strong interest" };
+  function sparkline(series, baseline, unit) {
+    var vals = series.map(function (p) { return p.value; });
+    var real = vals.filter(function (v) { return v != null; });
+    var W = 320, H = 90, P = 8;
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H); svg.setAttribute("class", "spark");
+    svg.setAttribute("role", "img");
+    if (!real.length) return svg;
+    var lo = Math.min.apply(null, real.concat(baseline == null ? [] : [baseline])), hi = Math.max.apply(null, real.concat(baseline == null ? [] : [baseline]));
+    if (hi === lo) { hi += 1; lo -= 1; }
+    function X(i) { return P + (vals.length === 1 ? (W - 2 * P) / 2 : i * (W - 2 * P) / (vals.length - 1)); }
+    function Y(v) { return H - P - (v - lo) * (H - 2 * P) / (hi - lo); }
+    function mk(tag, attrs) { var n = document.createElementNS("http://www.w3.org/2000/svg", tag); Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); }); svg.appendChild(n); return n; }
+    if (baseline != null) {
+      mk("line", { x1: P, x2: W - P, y1: Y(baseline), y2: Y(baseline), class: "spark-base" });
+      var t = mk("text", { x: W - P, y: Y(baseline) - 4, "text-anchor": "end", class: "spark-label" }); t.textContent = "baseline " + baseline + (unit || "");
+    }
+    var bx = vals.length > 5 ? X(4.5) : null;
+    if (bx) mk("line", { x1: bx, x2: bx, y1: P, y2: H - P, class: "spark-split" });
+    var d = "", started = false;
+    vals.forEach(function (v, i) { if (v == null) return; d += (started ? " L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1); started = true; });
+    mk("path", { d: d, class: "spark-line" });
+    vals.forEach(function (v, i) {
+      if (v == null) return;
+      var c = mk("circle", { cx: X(i), cy: Y(v), r: 3, class: i < 5 ? "spark-dot base" : "spark-dot" });
+      var tt = document.createElementNS("http://www.w3.org/2000/svg", "title");
+      tt.textContent = (series[i].date || series[i].call) + ": " + v + (unit || ""); c.appendChild(tt);
+    });
+    return svg;
+  }
+  function renderTrends(d) {
+    var sel = $("trRep"), cur = sel.value || d.rep;
     sel.innerHTML = "";
-    var o0 = el("option", null, (d.calls || []).length ? "Pick a past call…" : "No saved calls yet"); o0.value = ""; sel.appendChild(o0);
-    (d.calls || []).forEach(function (c) { var o = el("option", null, c.title + " · " + c.started.slice(0, 16).replace("T", " ") + (c.length ? " · " + c.length : "")); o.value = c.name; sel.appendChild(o); });
-    sel.hidden = false;
-    sel.focus();
+    (d.reps || [d.rep]).forEach(function (r) { var o = el("option", null, r); o.value = r; sel.appendChild(o); });
+    sel.value = d.rep || cur;
+    $("trLine").textContent = d.line || "";
+    // Key moments by type
+    var m = $("trMoments"); m.innerHTML = "";
+    if (!(d.moments || []).length) m.appendChild(el("p", "muted", "Moments appear after your first approved breakdown."));
+    else {
+      var tot = el("div", "mini-scores");
+      d.moment_types.forEach(function (k) {
+        var sum = d.moments.reduce(function (a, r) { return a + (r[k] || 0); }, 0);
+        var t = el("div"); t.appendChild(el("b", null, String(sum))); t.appendChild(el("span", null, TR_MOMENT[k] + " · " + d.moments.length + " calls")); tot.appendChild(t);
+      });
+      m.appendChild(tot);
+      var tbl = el("div", "tr-table");
+      var hrow = el("div", "tr-tr head"); hrow.appendChild(el("span", null, "Call"));
+      d.moment_types.forEach(function (k) { hrow.appendChild(el("span", null, TR_MOMENT[k])); }); tbl.appendChild(hrow);
+      d.moments.slice(-12).forEach(function (r) {
+        var row = el("div", "tr-tr"); row.appendChild(el("span", "muted", r.date || r.call));
+        d.moment_types.forEach(function (k) {
+          var c = el("span"); var bar = el("i", "tr-bar " + k); bar.style.width = Math.min(100, (r[k] || 0) * 25) + "%";
+          c.appendChild(bar); c.appendChild(el("small", null, String(r[k] || 0))); row.appendChild(c);
+        });
+        tbl.appendChild(row);
+      });
+      m.appendChild(tbl);
+    }
+    // Prospect progress
+    var p = $("trProspects"); p.innerHTML = "";
+    if (!(d.prospects || []).length) p.appendChild(el("p", "muted", "Shows each prospect's stage and commitments across calls, once breakdowns are approved for calls matched to a prospect."));
+    (d.prospects || []).forEach(function (x) {
+      var box = el("div", "tr-prospect");
+      box.appendChild(el("b", null, x.prospect.replace(/-/g, " ")));
+      var ttd = (d.time_to_demo || []).filter(function (t) { return t.prospect === x.prospect; })[0];
+      if (ttd) box.appendChild(el("span", "ac-chip good", "Demo set " + ttd.days + " day" + (ttd.days === 1 ? "" : "s") + " after the first call"));
+      var steps = el("div", "tr-steps");
+      x.calls.forEach(function (c) {
+        var st = el("div", "tr-step");
+        st.appendChild(el("small", "muted", c.date || c.call));
+        st.appendChild(el("b", null, c.stage || "–"));
+        if (c.next_step) st.appendChild(el("span", null, c.next_step));
+        if ((c.commitments || []).length) st.appendChild(el("small", "muted", c.commitments.join(" · ")));
+        steps.appendChild(st);
+      });
+      box.appendChild(steps);
+      p.appendChild(box);
+    });
+    // Rep progression
+    var g = $("trStats"); g.innerHTML = "";
+    (d.stats || []).forEach(function (s) {
+      var c = el("div", "tr-stat");
+      var h = el("div", "tr-stat-h"); h.appendChild(el("b", null, s.label));
+      var tag = !d.baseline_ready ? ["building baseline", ""] : s.trend ? [s.trend, s.trend === "improving" ? "good" : s.trend === "not improving" ? "warn" : ""] : ["–", ""];
+      h.appendChild(el("span", "ac-chip " + tag[1], tag[0]));
+      c.appendChild(h);
+      c.appendChild(sparkline(s.series, d.baseline_ready ? s.baseline : null, s.unit));
+      if (d.baseline_ready && s.recent != null) c.appendChild(el("small", "muted", "Recent " + s.recent + (s.unit || "") + " vs baseline " + s.baseline + (s.unit || "")));
+      g.appendChild(c);
+    });
   }
+
 
   // ---------------------------------------------------------------- landing the plane
   var PATH_DEFS = [
@@ -1831,13 +2199,16 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
       t.appendChild(el("span", null, label + (sub ? " · " + sub : "")));
       scores.appendChild(t);
     }
-    tile("Overall", m.overall, meta.length);
-    Object.keys(m.scores || {}).forEach(function (k) { tile(k, m.scores[k], (m.score_details || {})[k]); });
+    tile("Length", meta.length, "");
+    tile("Talk ratio", m.rep_share_pct == null ? null : m.rep_share_pct + "%", "you");
+    tile("Pace", m.rep_wpm, "wpm");
+    tile("Questions", m.questions, (m.open_questions || 0) + " open");
+    tile("Objections", m.objection_count, "");
     box.appendChild(scores);
 
     var tabs = el("div", "tabs"), pane = el("div");
     var views = {
-      "Summary": function () { return d.summary_md ? renderMarkdown(d.summary_md) : el("p", "muted", "No summary saved."); },
+      "Breakdown": function () { return d.summary_md ? renderMarkdown(d.summary_md) : el("p", "muted", "No breakdown for this call yet."); },
       ["Coaching (" + (d.coaching || []).length + ")"]: function () {
         var wrap = el("div", "cards-list");
         if (!(d.coaching || []).length) wrap.appendChild(el("p", "muted", "No coaching cards on this call."));
@@ -1857,13 +2228,18 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
         return wrap;
       },
       "Transcript": function () { return el("pre", "plain", d.transcript || "No transcript saved."); },
-      "Recommendations": function () {
-        var ul = el("ul", "checks");
-        (m.recommendations || []).forEach(function (r) {
-          var li = el("li"); li.appendChild(el("span", "box", "✓")); li.appendChild(el("span", null, r)); ul.appendChild(li);
+      ["Quick Help (" + (d.quick_help || []).length + ")"]: function () {
+        var wrap = el("div", "cards-list");
+        if (!(d.quick_help || []).length) wrap.appendChild(el("p", "muted", "No Quick Help requests on this call."));
+        (d.quick_help || []).forEach(function (c) {
+          var card = el("div", "coach-card");
+          card.appendChild(el("div", "q", (c.call_time ? c.call_time + " · " : "") + (c.label || c.kind)));
+          card.appendChild(el("p", "say", c.say || "(" + (c.state || "") + ")"));
+          if (c.note) card.appendChild(el("div", "meta", c.note));
+          if (c.latency_ms != null) card.appendChild(el("div", "latency", (c.latency_ms / 1000).toFixed(1) + "s"));
+          wrap.appendChild(card);
         });
-        if (!ul.children.length) ul.appendChild(el("li", "muted", "None."));
-        return ul;
+        return wrap;
       }
     };
     Object.keys(views).forEach(function (name, i) {
@@ -1895,7 +2271,6 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
     $("sumKeep").hidden = true; $("sumSkip").hidden = true;
     $("sumMeta").textContent = "Not saved"; $("overview").textContent = "Not saved. No files were written.";
   });
-  $("sumCopy").addEventListener("click", function () { if (lastCallName) send("copy_summary", { name: lastCallName }); });
   $("mode").addEventListener("change", function () {
     if (this.value === "pick") send("pick_replay");
   });
@@ -1927,10 +2302,6 @@ header { display: block; padding-bottom: 18px; margin-bottom: 18px; }
   $("pauseBtn").addEventListener("click", function () { send(callState === "paused" ? "resume" : "pause"); });
   $("endBtn").addEventListener("click", function () { send("end"); });
   $("onTop").addEventListener("change", function () { send("on_top", { on: this.checked }); });
-  $("liveMode").addEventListener("change", function () {
-    send("live_mode", { on: this.checked });
-    toast(this.checked ? "Live coach on: a new line after every prospect turn." : "Live coach off: coaching only on objections and buying signals.");
-  });
   $("ask").addEventListener("keydown", function (e) {
     if (e.key !== "Enter") return;
     var q = this.value.trim();
